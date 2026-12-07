@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/android-debug.yml'
+      - 'visual_016.py'
       - 'godot/**'
       - 'Validar_e_Exportar.py'
       - 'Quadra_90_0.1.5_Preparacao_Android.zip'
@@ -26,25 +27,8 @@ jobs:
           fi
           test -f godot/project.godot
           test -f Validar_e_Exportar.py
-      - name: Habilitar compressao de texturas Android antes da importacao
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          p = Path("godot/project.godot")
-          s = p.read_text(encoding="utf-8")
-          key = "textures/vram_compression/import_etc2_astc"
-          setting = key + "=true"
-          if re.search(r"(?m)^" + re.escape(key) + r"\s*=", s):
-              s = re.sub(r"(?m)^" + re.escape(key) + r"\s*=.*$", setting, s)
-          elif re.search(r"(?m)^\[rendering\]\s*$", s):
-              s = re.sub(r"(?m)^\[rendering\][ \t]*$", "[rendering]\n" + setting, s, count=1)
-          else:
-              s = s.rstrip() + "\n\n[rendering]\n" + setting + "\n"
-          p.write_text(s, encoding="utf-8")
-          assert setting in p.read_text(encoding="utf-8")
-          print(setting)
-          PY
+      - name: Materializar revisao visual 0.1.6
+        run: python3 visual_016.py
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -91,26 +75,47 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
       - name: Validar e exportar APK
         run: python3 Validar_e_Exportar.py --godot "$GODOT_BIN" --export-android
+      - name: Renderizar capturas reais do gameplay
+        run: |
+          set -euo pipefail
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+          mkdir -p build/visual build/logs
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/visual_native_016.gd 2>&1 | tee build/logs/visual_render.log
+          if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/visual_render.log; then exit 1; fi
+          grep -q 'TOTAL 13/13' build/logs/visual_render.log
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/visual_016/"*.png build/visual/
+          test "$(find build/visual -name '*.png' | wc -l)" -eq 5
+      - name: Preservar capturas reais
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Quadra90-0.1.6-capturas-Godot
+          path: build/visual/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Conferir assinatura e integridade
         run: |
           set -euo pipefail
-          APK=build/Quadra90_0.1.5_debug.apk
+          APK=build/Quadra90_0.1.6_debug.apk
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$APK"
-          sha256sum "$APK" > build/Quadra90_0.1.5_debug.apk.sha256
+          sha256sum "$APK" > build/Quadra90_0.1.6_debug.apk.sha256
       - name: Disponibilizar APK de teste
         uses: actions/upload-artifact@v5
         with:
-          name: Quadra90-Android-debug
+          name: Quadra90-0.1.6-Android-debug
           path: |
-            build/Quadra90_0.1.5_debug.apk
-            build/Quadra90_0.1.5_debug.apk.sha256
+            build/Quadra90_0.1.6_debug.apk
+            build/Quadra90_0.1.6_debug.apk.sha256
           if-no-files-found: error
           retention-days: 14
       - name: Logs de validacao
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: Quadra90-Android-logs
+          name: Quadra90-0.1.6-Android-logs
           path: |
             build/logs/
             build/validacao.json
