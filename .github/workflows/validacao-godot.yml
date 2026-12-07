@@ -1,0 +1,53 @@
+name: Quadra 90 - Validacao Godot
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'godot/**'
+      - 'Validar_e_Exportar.py'
+      - 'Quadra_90_0.1.5_Preparacao_Android.zip'
+permissions:
+  contents: read
+concurrency:
+  group: quadra90-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar fonte
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f godot/project.godot ] && [ -f Validar_e_Exportar.py ]; then
+            echo "Fonte versionada encontrada."
+          elif [ -f Quadra_90_0.1.5_Preparacao_Android.zip ]; then
+            unzip -q Quadra_90_0.1.5_Preparacao_Android.zip
+          else
+            echo "::error::Importe o pacote original 0.1.5 ou a pasta godot e o validador."
+            exit 1
+          fi
+          test -f godot/project.godot
+          test -f Validar_e_Exportar.py
+      - name: Instalar Godot 4.7.2 oficial
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Importar e executar testes nativos
+        shell: bash
+        run: python3 Validar_e_Exportar.py --godot "$GODOT_BIN"
+      - name: Preservar logs de validacao
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quadra90-validacao-nativa
+          path: build/
+          if-no-files-found: warn
+          retention-days: 7
