@@ -1,0 +1,93 @@
+name: Quadra 90 - APK Android debug
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/android-debug.yml'
+      - 'godot/**'
+      - 'Validar_e_Exportar.py'
+      - 'Quadra_90_0.1.5_Preparacao_Android.zip'
+permissions:
+  contents: read
+concurrency:
+  group: quadra90-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar fonte
+        run: |
+          set -euo pipefail
+          if [ ! -f godot/project.godot ]; then
+            unzip -q Quadra_90_0.1.5_Preparacao_Android.zip
+          fi
+          test -f godot/project.godot
+          test -f Validar_e_Exportar.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Preparar SDK Android
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK"
+          sdkmanager --sdk_root="$SDK" "platform-tools" "build-tools;35.0.1" "platforms;android-35"
+          test -x "$SDK/platform-tools/adb"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+      - name: Motor e templates oficiais
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          BASE=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl --fail --location --retry 3 -o godot.zip "$BASE/Godot_v4.7.2-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+          curl --fail --location --retry 3 -o templates.tpz "$BASE/Godot_v4.7.2-stable_export_templates.tpz"
+          unzip -q templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          cp -a templates/. "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+          test -f "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_debug.apk"
+      - name: Configurar editor e chave de teste
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.config/godot/editor_settings-4.7.tres"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 9999 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+      - name: Validar e exportar APK
+        run: python3 Validar_e_Exportar.py --godot "$GODOT_BIN" --export-android
+      - name: Conferir assinatura e integridade
+        run: |
+          set -euo pipefail
+          APK=build/Quadra90_0.1.5_debug.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$APK"
+          sha256sum "$APK" > build/Quadra90_0.1.5_debug.apk.sha256
+      - name: Disponibilizar APK de teste
+        uses: actions/upload-artifact@v4
+        with:
+          name: Quadra90-Android-debug
+          path: |
+            build/Quadra90_0.1.5_debug.apk
+            build/Quadra90_0.1.5_debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Logs de validacao
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Quadra90-Android-logs
+          path: |
+            build/logs/
+            build/validacao.json
+          if-no-files-found: warn
+          retention-days: 14
