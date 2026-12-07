@@ -14,10 +14,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Preparar fonte
         run: |
           set -euo pipefail
@@ -26,16 +26,22 @@ jobs:
           fi
           test -f godot/project.godot
           test -f Validar_e_Exportar.py
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+      - name: Instalar ferramentas de linha de comando Android
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.1'
       - name: Preparar SDK Android
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -n "$SDK"
-          sdkmanager --sdk_root="$SDK" "platform-tools" "build-tools;35.0.1" "platforms;android-35"
+          command -v sdkmanager
+          sdkmanager --sdk_root="$SDK" --version
+          test -x "$SDK/build-tools/35.0.1/apksigner"
           test -x "$SDK/platform-tools/adb"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
@@ -73,7 +79,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$APK"
           sha256sum "$APK" > build/Quadra90_0.1.5_debug.apk.sha256
       - name: Disponibilizar APK de teste
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Quadra90-Android-debug
           path: |
@@ -83,7 +89,7 @@ jobs:
           retention-days: 14
       - name: Logs de validacao
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Quadra90-Android-logs
           path: |
