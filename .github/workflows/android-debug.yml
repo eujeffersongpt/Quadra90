@@ -26,6 +26,25 @@ jobs:
           fi
           test -f godot/project.godot
           test -f Validar_e_Exportar.py
+      - name: Habilitar compressao de texturas Android antes da importacao
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("godot/project.godot")
+          s = p.read_text(encoding="utf-8")
+          key = "textures/vram_compression/import_etc2_astc"
+          setting = key + "=true"
+          if re.search(r"(?m)^" + re.escape(key) + r"\s*=", s):
+              s = re.sub(r"(?m)^" + re.escape(key) + r"\s*=.*$", setting, s)
+          elif re.search(r"(?m)^\[rendering\]\s*$", s):
+              s = re.sub(r"(?m)^\[rendering\][ \t]*$", "[rendering]\n" + setting, s, count=1)
+          else:
+              s = s.rstrip() + "\n\n[rendering]\n" + setting + "\n"
+          p.write_text(s, encoding="utf-8")
+          assert setting in p.read_text(encoding="utf-8")
+          print(setting)
+          PY
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
