@@ -1,4 +1,4 @@
-name: Quadra 90 - Unity core parity U0.1
+name: Quadra 90 - Unity core and camera parity
 on:
   push:
     branches: ['research/engine-unity6-urp']
@@ -52,6 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/unity
+          python3 unity/Parity/extract_camera.py
           cp unity/Parity/oracle.gd godot/tests/unity_oracle.gd
           "$GODOT_BIN" --headless --path godot --script res://tests/unity_oracle.gd -- "$GITHUB_WORKSPACE/build/unity/oracle.json" 2>&1 | tee build/unity/oracle.log
           grep -q GODOT_ORACLE_PASS build/unity/oracle.log

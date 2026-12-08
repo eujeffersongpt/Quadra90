@@ -80,6 +80,7 @@ static class Program
         if(keeperCount!=96||strikeCount!=24||actionError>.0001)throw new Exception("action parity gate");
         Console.WriteLine($"ACTION_PARITY_PASS keeper={keeperCount} strikes={strikeCount} max_error={actionError:R} buffer_checks=14");
         MatchChecks.Run();
+        CameraChecks.Run(d.RootElement.GetProperty("cameras"));
         Console.WriteLine("UNITY_CORE_PARITY_PASS");
     }
 }
