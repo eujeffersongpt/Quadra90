@@ -51,20 +51,23 @@ func run() -> void:
 	view.sync(m,Model.STEP)
 	var first_clip: String=controlled.current_clip
 	var first_position: float=controlled.player.current_animation_position
+	var selected_marker: float=controlled.shot_marker
+	var selection_us: int=controlled.contact_selection_us
 	var windup_ok: bool=staged and m.ball.owner==id and controlled.action_kind=="windup_shot" and first_clip.begins_with("kick_")
 	m.time+=.05
 	game.advance_kick()
 	view.sync(m,Model.STEP)
-	windup_ok=windup_ok and m.ball.owner==id and controlled.player.current_animation_position>first_position and controlled.player.current_animation_position<.40
+	windup_ok=windup_ok and m.ball.owner==id and controlled.player.current_animation_position>first_position and controlled.player.current_animation_position<selected_marker
 	m.time+=.09
 	game.advance_kick()
 	view.sync(m,Model.STEP)
-	var release_ok: bool=m.ball.owner<0 and game.prepared_kick.is_empty() and controlled.action_kind=="shot" and controlled.current_clip==first_clip and absf(controlled.player.current_animation_position-.40)<.03
+	var release_ok: bool=m.ball.owner<0 and game.prepared_kick.is_empty() and controlled.action_kind=="shot" and controlled.current_clip==first_clip and absf(controlled.player.current_animation_position-selected_marker)<.03
 	var actual_before: float=controlled.contact_before
 	var actual_after: float=controlled.contact_after
 	var actual_applied: bool=controlled.contact_applied
-	ok=ok and (not actual_applied or (actual_before>=0.0 and actual_after<=actual_before))
-	print("SHOT_CONTACT_PROXY before_m=",actual_before," after_m=",actual_after," corrected=",actual_applied)
+	var spatial_ok: bool=actual_before>=0.0 and actual_after>=0.0 and actual_after<=.20 and actual_after<=actual_before
+	ok=ok and spatial_ok
+	print("SHOT_CONTACT_PROXY before_m=",actual_before," after_m=",actual_after," corrected=",actual_applied," marker=",selected_marker," selection_us=",selection_us," target_20cm=",spatial_ok)
 	game.start_scene(3)
 	m.possess(m.user)
 	id=m.user

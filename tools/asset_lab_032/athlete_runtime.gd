@@ -12,6 +12,9 @@ var athlete_id: int=-1
 var football_enabled: bool=false
 var shot_started: float=-1.0
 var shot_clip: String=""
+var shot_marker: float=.40
+var contact_selection_us: int=0
+var contact_candidate_error: float=-1.0
 var windup_started: float=-1.0
 var last_motion_time: float=-1.0
 var last_action: String=""
@@ -55,6 +58,39 @@ func choose_kick(began: float) -> String:
 	var choices: Array[String]=["kick_01","kick_02","kick_03","kick_05"]
 	return choices[posmod(athlete_id+roundi(began*60.0),choices.size())]
 
+# Select once per action, from measured candidate toe positions. The source
+# footage has no ball track; this is a game-space calibration, not mocap impact.
+func select_kick(began: float,p: Dictionary) -> void:
+	shot_clip=choose_kick(began)
+	shot_marker=.40
+	contact_candidate_error=-1.0
+	contact_selection_us=0
+	var ball: Vector3=p.get("pose_contact",Vector3.INF)
+	if not ball.is_finite() or rig.to_local(ball).y<-.05 or rig.to_local(ball).y>.60:
+		player.play(shot_clip,0.0)
+		return
+	var started: int=Time.get_ticks_usec()
+	var preferred: String=shot_clip
+	var best: float=INF
+	var choices: Array[String]=["kick_01","kick_02","kick_03","kick_05"]
+	for candidate in choices:
+		player.play(candidate,0.0)
+		for marker in [.28,.34,.40,.46,.52]:
+			player.seek(marker,true)
+			var toe: Vector3=bone_point("toe1-1.R")
+			if not toe.is_finite():continue
+			var error: float=absf(rig.to_global(toe).distance_to(ball)-CONTACT_RADIUS)
+			# Prefer close phases and the deterministic variant if equally suitable.
+			var score: float=error+absf(marker-.40)*.15+(0.0 if candidate==preferred else .005)
+			if score<best:
+				best=score
+				shot_clip=candidate
+				shot_marker=marker
+				contact_candidate_error=error
+	player.play(shot_clip,0.0)
+	player.seek(0.0,true)
+	contact_selection_us=Time.get_ticks_usec()-started
+
 func sync_motion(speed: float,dt: float,p: Dictionary,now: float,has_ball: bool=true) -> void:
 	if not active:return
 	speed_filtered=move_toward(speed_filtered,maxf(speed,0.0),maxf(dt,0.0)*24.0)
@@ -64,6 +100,8 @@ func sync_motion(speed: float,dt: float,p: Dictionary,now: float,has_ball: bool=
 		windup_started=-1.0
 		shot_started=-1.0
 		shot_clip=""
+		shot_marker=.40
+		speed_filtered=maxf(speed,0.0)
 	last_motion_time=now
 	if action_kind=="windup_shot" and not has_ball:action_kind=""
 	var prior: String=last_action
@@ -74,26 +112,24 @@ func sync_motion(speed: float,dt: float,p: Dictionary,now: float,has_ball: bool=
 		var began: float=float(p.get("pose_started",now))
 		if windup_started!=began or prior!="windup_shot":
 			windup_started=began
-			shot_clip=choose_kick(began)
-			player.play(shot_clip,0.0)
+			select_kick(began,p)
 			current_clip=shot_clip
 		var progress: float=clampf((now-began)/maxf(.001,float(p.get("pose_until",now))-began),0.0,1.0)
 		player.speed_scale=1.0
-		player.seek(.40*progress,true)
+		player.seek(shot_marker*progress,true)
 		return
 	if football_enabled and action_kind=="shot":
 		var began: float=float(p.get("pose_started",now))
 		if shot_started!=began or prior!="shot":
 			shot_started=began
 			if prior!="windup_shot" or shot_clip.is_empty():
-				shot_clip=choose_kick(began)
-				player.play(shot_clip,0.0)
+				select_kick(began,p)
 			current_clip=shot_clip
 		var elapsed: float=maxf(0.0,now-began)
 		var duration: float=maxf(.001,float(p.get("pose_until",now))-began)
 		var length: float=player.get_animation(shot_clip).length
 		player.speed_scale=1.0
-		player.seek(lerpf(.40,maxf(.40,length-.001),clampf(elapsed/duration,0.0,1.0)),true)
+		player.seek(lerpf(shot_marker,maxf(shot_marker,length-.001),clampf(elapsed/duration,0.0,1.0)),true)
 		return
 	var next: String=current_clip
 	match current_clip:
@@ -247,6 +283,12 @@ func sync_contact(p: Dictionary,now: float) -> void:
 	contact_before=-1.0
 	contact_after=-1.0
 	contact_applied=false
+	if action_kind=="windup_shot":
+		var phase: float=clampf((now-float(p.get("pose_started",now)))/maxf(.001,float(p.get("pose_until",now))-float(p.get("pose_started",now))),0.0,1.0)
+		if phase>.55:
+			var held_ball: Vector3=p.get("pose_contact",Vector3.INF)
+			correct_low_contact(held_ball,smoothstep(.55,1.0,phase))
+		return
 	if action_kind!="shot":return
 	var elapsed: float=now-float(p.get("pose_started",now))
 	if elapsed<0.0 or elapsed>.085:return
