@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Quadra90.Presentation;
+using Quadra90.Core;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -28,10 +29,10 @@ namespace Quadra90.Editor
                 MaterialAsset("TurfA",new Color(.119f,.259f,.078f),shader),
                 MaterialAsset("TurfB",new Color(.153f,.308f,.092f),shader),
                 MaterialAsset("Line",new Color(.9f,.92f,.86f),shader),
-                MaterialAsset("Home",new Color(.09f,.50f,.23f),shader),
-                MaterialAsset("Away",new Color(.1f,.27f,.65f),shader),
-                MaterialAsset("KeeperHome",new Color(.93f,.63f,.10f),shader),
-                MaterialAsset("KeeperAway",new Color(.7f,.20f,.36f),shader),
+                KitMaterial(0,KitZone.Shirt,shader),
+                KitMaterial(1,KitZone.Shirt,shader),
+                KitMaterial(2,KitZone.Shirt,shader),
+                KitMaterial(3,KitZone.Shirt,shader),
                 MaterialAsset("Ball",new Color(.94f,.94f,.91f),shader),
                 MaterialAsset("Selection",new Color(.86f,.95f,.26f),shader)
             };
@@ -44,6 +45,9 @@ namespace Quadra90.Editor
             RenderSettings.ambientLight=new Color(.52f,.57f,.62f);
             var game=new GameObject("Quadra90 Diagnostic Match").AddComponent<MatchPrototypeView>();
             game.Configure(view,materials);
+            var shorts=new Material[4];var socks=new Material[4];
+            for(int i=0;i<4;i++){shorts[i]=KitMaterial(i,KitZone.Shorts,shader);socks[i]=KitMaterial(i,KitZone.Socks,shader);}
+            game.ConfigureKits(shorts,socks);
             ConfigureAthleteLibrary(game);
             var crowd=new Material[]{
                 MaterialAsset("CrowdA",new Color(.15f,.32f,.21f),shader),MaterialAsset("CrowdB",new Color(.13f,.24f,.48f),shader),
@@ -78,6 +82,11 @@ namespace Quadra90.Editor
             if(lods[0]!=null&&lods[1]!=null){SharedLodMeshes.Validate(prefab,lods);view.ConfigureLods(lods);Debug.Log("Q90_LOD_IMPORT_COMPATIBLE");}
             else Debug.LogWarning("Q90_LOD_IMPORT_MISSING");
             Debug.Log("Q90_IMPORTED_ATHLETE_CONFIGURED clips=9");
+        }
+        private static Material KitMaterial(int index,KitZone zone,Shader shader)
+        {
+            Vec3 color=KitPalette.Color(index,zone);
+            return MaterialAsset("Kit"+index+"_"+zone,new Color((float)color.X,(float)color.Y,(float)color.Z),shader);
         }
         private static Material MaterialAsset(string name,Color color,Shader shader)
         {

@@ -32,6 +32,9 @@ namespace Quadra90.Presentation
         private readonly AthleteMotionView[] motion=new AthleteMotionView[22];
         public void ConfigureAthletes(GameObject prefab,AnimationClip[] clips){athletePrefab=prefab;athleteClips=clips;}
         [SerializeField] private Material grassA,grassB,line,home,away,keeperHome,keeperAway,ballMaterial,selection;
+        [SerializeField] private Material[] kitShorts,kitSocks;
+        public bool HasKitMaterials=>kitShorts!=null&&kitSocks!=null&&kitShorts.Length==4&&kitSocks.Length==4;
+        public void ConfigureKits(Material[] shorts,Material[] socks){kitShorts=shorts;kitSocks=socks;}
         private const string DifficultyPreference="Q90.Offline.Difficulty";
         private Match match=new Match();
         public bool StartRematch(OpponentDifficulty difficulty)
@@ -84,7 +87,9 @@ namespace Quadra90.Presentation
                 Material kit=p.Keeper?(p.Team==0?keeperHome:keeperAway):(p.Team==0?home:away);
                 if(athletePrefab!=null)
                 {
-                    motion[i]=root.gameObject.AddComponent<AthleteMotionView>();motion[i].Bind(athletePrefab,athleteClips,kit,lodMeshes);
+                    int index=KitPalette.Index(p.Team,p.Keeper);
+                    motion[i]=root.gameObject.AddComponent<AthleteMotionView>();
+                    motion[i].Bind(athletePrefab,athleteClips,kit,lodMeshes,HasKitMaterials?kitShorts[index]:null,HasKitMaterials?kitSocks[index]:null);
                 }
                 else Primitive(PrimitiveType.Capsule,"Temporary_capsule",root,new Vector3(0,.89f,0),new Vector3(.45f,.89f,.45f),kit);
             }

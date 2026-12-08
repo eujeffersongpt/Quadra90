@@ -121,7 +121,7 @@ namespace Quadra90.Editor
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
             var scene=EditorSceneManager.OpenScene(Scene);
             var root=scene.GetRootGameObjects().SelectMany(x=>x.GetComponentsInChildren<MatchPrototypeView>(true)).Single();
-            if(!root.HasAnatomicalAssets||!root.HasLodImports)throw new InvalidOperationException("Regenerate scene with all imported models");
+            if(!root.HasAnatomicalAssets||!root.HasLodImports||!root.HasKitMaterials)throw new InvalidOperationException("Regenerate scene with all imported models and kit materials");
             SessionState.EraseString(Proof);SessionState.SetInt(Errors,0);SessionState.SetBool(Running,true);
             EditorApplication.isPlaying=true;
         }
@@ -195,6 +195,7 @@ namespace Quadra90.Editor
                 var motion=view.GetComponentsInChildren<AthleteMotionView>(true);
                 if(!view.AudioReady){Finish(false,"audio not ready");return;}
                 if(motion.Length!=22||motion.Any(x=>!x.HasSharedLod||!x.HasAnimationGraph)){Finish(false,"22 skinned rigs with shared LOD not bound");return;}
+                if(motion.Any(x=>!x.HasUniformZones)){Finish(false,"missing jersey/shorts/socks material mapping");return;}
                 camera=Camera.main;ball=view.transform.Find("Ball");
                 if(camera==null||ball==null){Finish(false,"missing camera/ball");return;}
             }

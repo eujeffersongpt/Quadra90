@@ -33,6 +33,16 @@ static class PresentationChecks
         Check((snap.Position(10,0)-model.Players[10].Position).Length<1e-9,"teleport snap");
         snap.Capture(model,true);
         Check((snap.Position(10,0)-snap.Position(10,1)).Length<1e-9,"phase snap");
+        Check(KitPalette.Index(0,false)==0&&KitPalette.Index(1,false)==1&&KitPalette.Index(0,true)==2&&KitPalette.Index(1,true)==3,"four distinct uniform assignments");
+        Check(KitPalette.Zone("Jersey.001")==KitZone.Shirt&&KitPalette.Zone("shorts")==KitZone.Shorts&&KitPalette.Zone("socks")==KitZone.Socks,"imported kit zones recognized");
+        Check(KitPalette.Zone("skin")==KitZone.Other&&KitPalette.Zone("boots")==KitZone.Other,"do not replace skin or boot material");
+        for(int i=0;i<4;i++)
+            for(int j=i+1;j<4;j++)
+            {
+                Vec3 a=KitPalette.Color(i,KitZone.Shirt),b=KitPalette.Color(j,KitZone.Shirt);
+                double dx=a.X-b.X,dy=a.Y-b.Y,dz=a.Z-b.Z;
+                Check(dx*dx+dy*dy+dz*dz>.20,"original kit RGB values separated");
+            }
         Console.WriteLine($"PRESENTATION_U04B_PASS rates=5 frames={frames} simulation_ticks_per_run=600");
     }
 }

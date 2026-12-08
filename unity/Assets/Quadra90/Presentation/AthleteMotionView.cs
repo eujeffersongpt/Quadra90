@@ -21,6 +21,7 @@ namespace Quadra90.Presentation
         private int lod;
         public bool HasSharedLod=>lodMeshes!=null;
         public bool HasAnimationGraph=>graph.IsValid();
+        public bool HasUniformZones{get;private set;}
         public int Lod=>lod;
         public void SetLod(int level)
         {
@@ -37,7 +38,7 @@ namespace Quadra90.Presentation
         [SerializeField] private bool experimentalFootContact=false;
         public bool FootContactBound=>contactBound;
         public void EnableExperimentalFootContact(bool enabled)=>experimentalFootContact=enabled&&contactBound;
-        public void Bind(GameObject prefab,AnimationClip[] library,Material shirt,Mesh[][] sharedLods=null)
+        public void Bind(GameObject prefab,AnimationClip[] library,Material shirt,Mesh[][] sharedLods=null,Material shorts=null,Material socks=null)
         {
             if(prefab==null||library==null||library.Length!=Names.Length)throw new ArgumentException("Athlete library missing");
             clips=library;
@@ -53,12 +54,23 @@ namespace Quadra90.Presentation
             skins=renderers;lodMeshes=sharedLods;
             if(lodMeshes!=null&&lodMeshes[0].Length!=skins.Length)throw new InvalidOperationException("LOD binding mismatch");
             if(renderers.Length==0)throw new InvalidOperationException("Skinned mesh missing");
+            int zones=0;
             foreach(var r in renderers)
             {
                 var mats=r.sharedMaterials;
-                for(int i=0;i<mats.Length;i++)if(mats[i]!=null&&mats[i].name.ToLowerInvariant().Contains("jersey"))mats[i]=shirt;
+                for(int i=0;i<mats.Length;i++)
+                {
+                    if(mats[i]==null)continue;
+                    switch(KitPalette.Zone(mats[i].name))
+                    {
+                        case KitZone.Shirt:if(shirt!=null){mats[i]=shirt;zones|=1;}break;
+                        case KitZone.Shorts:if(shorts!=null){mats[i]=shorts;zones|=2;}break;
+                        case KitZone.Socks:if(socks!=null){mats[i]=socks;zones|=4;}break;
+                    }
+                }
                 r.sharedMaterials=mats;
             }
+            HasUniformZones=zones==7;
             graph=PlayableGraph.Create("AthleteMotion");graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
             mixer=AnimationMixerPlayable.Create(graph,clips.Length);
             playables=new AnimationClipPlayable[clips.Length];
