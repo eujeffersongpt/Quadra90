@@ -1,0 +1,6 @@
+{
+  "name": "Quadra90.Core",
+  "rootNamespace": "Quadra90.Core",
+  "autoReferenced": true,
+  "noEngineReferences": true
+}

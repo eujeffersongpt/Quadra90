@@ -43,6 +43,42 @@ static class Program
         }
         Console.WriteLine($"PARITY_RESULT ticks={ticks} contacts={contacts} tactics={tactics} max_position_m={maxPosition:R} max_velocity_mps={maxVelocity:R} max_scalar={maxScalar:R} max_contact_fraction={maxContact:R} max_tactic={maxTactic:R}");
         if(ticks!=7200||contacts!=60||tactics!=20||maxPosition>.003||maxVelocity>.003||maxScalar>.003||maxContact>.0001||maxTactic>.0001)throw new Exception("Parity gate failed");
+        int keeperCount=0,strikeCount=0;
+        double actionError=0;
+        foreach(var c in d.RootElement.GetProperty("keeper").EnumerateArray())
+        {
+            var a=c.GetProperty("inputs");
+            var r=ActionMath.KeeperContact(new Vec2(N(a,0),0),new Vec2(N(a,1),0),N(a,2),N(a,3));
+            if(r.Kind!=c.GetProperty("kind").GetString()||r.Parry!=c.GetProperty("parry").GetBoolean())throw new Exception("keeper classification mismatch");
+            actionError=Math.Max(actionError,Math.Max(Math.Abs(r.Duration-c.GetProperty("duration").GetDouble()),Math.Abs(r.Speed-c.GetProperty("speed").GetDouble())));
+            keeperCount++;
+        }
+        foreach(var c in d.RootElement.GetProperty("strikes").EnumerateArray())
+        {
+            var a=c.GetProperty("face");
+            double error=ActionMath.StrikeError(new Vec2(N(a,0),N(a,1)),new Vec2(1,0),c.GetProperty("stamina").GetDouble());
+            actionError=Math.Max(actionError,Math.Abs(error-c.GetProperty("error").GetDouble()));strikeCount++;
+        }
+        void Check(bool value,string label){if(!value)throw new Exception(label);}
+        var buffer=new KickBuffer();
+        Check(buffer.Stage("shoot",6,6,0,false,true,10,new Vec2(1,0),.6),"regular stage");
+        Check(!buffer.Stage("pass",6,6,0,false,true,10,new Vec2(1,0),.5),"duplicate");
+        Check(buffer.Advance(10,6,6,true,false)==KickPhase.Windup,"windup");
+        Check(buffer.Advance(10.05,6,6,true,false)==KickPhase.Windup,"held before release");
+        Check(buffer.Advance(10.12,6,6,true,false)==KickPhase.Release,"regular contact");
+        buffer.Acknowledge(true);
+        Check(buffer.Advance(10.14,6,6,true,false)==KickPhase.Idle,"no double release");
+        Check(buffer.Stage("shoot",6,-1,2,true,true,20,new Vec2(1,0),.6),"first time stage");
+        Check(buffer.Advance(20.03,6,-1,true,false)==KickPhase.Waiting,"wait for possession");
+        Check(buffer.Advance(20.1,6,6,true,false)==KickPhase.Windup,"first touch windup");
+        Check(buffer.Advance(20.16,6,6,true,false)==KickPhase.Release,"first touch contact");
+        buffer.Acknowledge(true);
+        Check(buffer.Stage("shoot",6,6,0,false,true,30,new Vec2(1,0),.6),"loss scenario");
+        Check(buffer.Advance(30.05,6,12,true,false)==KickPhase.Cancelled,"cancel on loss");
+        Check(buffer.Stage("pass",6,6,0,false,true,40,new Vec2(1,0),.6),"expiry scenario");
+        Check(buffer.Advance(41,6,6,true,false)==KickPhase.Cancelled,"expire");
+        if(keeperCount!=96||strikeCount!=24||actionError>.0001)throw new Exception("action parity gate");
+        Console.WriteLine($"ACTION_PARITY_PASS keeper={keeperCount} strikes={strikeCount} max_error={actionError:R} buffer_checks=14");
         Console.WriteLine("UNITY_CORE_PARITY_PASS");
     }
 }

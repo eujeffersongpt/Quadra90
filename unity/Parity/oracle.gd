@@ -1,6 +1,7 @@
 extends SceneTree
 const Flight=preload("res://ball_flight_020.gd")
 const Play=preload("res://play_024.gd")
+const Keeper=preload("res://play_022.gd")
 const Shot=preload("res://shot_025.gd")
 const Model=preload("res://match_model.gd")
 func _initialize() -> void:
@@ -37,11 +38,24 @@ func _initialize() -> void:
 		var pressure: float=float(i)/19.0
 		var touch: Vector2=Play.first_touch(incoming,run,Vector2.UP,pressure)
 		tactics.append({"velocity":[p.v.x,p.v.y],"arrival":m.arrival_cost(p,target),"now":m.time,"run":[run.x,run.y],"pressure":pressure,"touch":[touch.x,touch.y],"lift":Shot.lift_for(15.0,float(i)+10.0,1.2)})
+	var keeper_cases: Array=[]
+	for h in [.11,.46,1.0,1.4,1.8,2.3]:
+		for lateral in [.3,.7,1.1,1.7]:
+			for speed in [5.0,10.0,13.0,24.0]:
+				var v:=Vector2(speed,0)
+				var kv:=Vector2(.4,0)
+				var result: Dictionary=Keeper.keeper_contact(v,kv,h,lateral)
+				keeper_cases.append({"inputs":[speed,.4,h,lateral],"kind":result.kind,"duration":result.duration,"parry":result.parry,"speed":result.speed})
+	var strikes: Array=[]
+	for i in range(24):
+		var angle: float=TAU*float(i)/24.0
+		var face:=Vector2(cos(angle),sin(angle))
+		strikes.append({"face":[face.x,face.y],"stamina":float(i%5)/4.0,"error":Shot.strike_error(face,Vector2.RIGHT,float(i%5)/4.0)})
 	var args:=OS.get_cmdline_user_args()
 	if args.size()!=1:quit(1);return
 	var f:=FileAccess.open(args[0],FileAccess.WRITE)
 	if f==null:quit(1);return
-	f.store_string(JSON.stringify({"cases":cases,"contacts":contacts,"tactics":tactics}))
+	f.store_string(JSON.stringify({"cases":cases,"contacts":contacts,"tactics":tactics,"keeper":keeper_cases,"strikes":strikes}))
 	f.close()
 	print("GODOT_ORACLE_PASS trajectories=12 ticks=7200 contacts=60 tactics=20")
 	quit(0)

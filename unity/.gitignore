@@ -1,0 +1,9 @@
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/UserSettings/
+/Builds/
+/Parity/bin/
+/Parity/obj/
+*.csproj.user
