@@ -10,7 +10,8 @@ required=("UNITY_CORE_PARITY_PASS","FOOT_U05D_PASS","TACTICS_U03E_PASS",
           "KEEPER_LAW_U03F_PASS","PERIOD_U03G_PASS","TOUCH_U06A_PASS cases=66",
           "MOTION_U05C_PASS","MATCH_U03_PASS ticks=21600","CAMERA_U04A_PASS",
           "SELECTION_U06C_PASS","GOAL_FRAME_U03H_PASS","KEEPER_RELEASE_U03I_PASS",
-          "FIRST_TOUCH_U06D_PASS","AUDIO_U07B_PASS")
+          "FIRST_TOUCH_U06D_PASS","AUDIO_U07B_PASS","STADIUM_U07A_PASS",
+          "PRESENTATION_U04B_PASS","MATCH_TICK_GC_PASS ticks=600")
 for marker in required:
     assert marker in evidence, f"Missing validation: {marker}"
 subprocess.run(["git","diff","--exit-code","HEAD","--","unity"],check=True)
