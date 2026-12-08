@@ -40,37 +40,37 @@ func run() -> void:
 		a.sync_motion(0.0,.016,{"pose":"","pose_until":0.0},began+.5)
 		synthetic_ok=synthetic_ok and not a.current_clip.begins_with("kick_")
 	ok=ok and synthetic_ok and football_clips.size()==4
-	# Exercise the real input buffer, not just a synthetic action dictionary.
+	# Exercise the real input buffer, not just controlled synthetic action dictionary.
 	game.start_scene(3)
 	m.possess(m.user)
 	var id: int=m.user
 	var cmd: Dictionary={"action":"shoot","aim":Vector2.RIGHT,"power":.6,"queued_usec":Time.get_ticks_usec(),"height":-1.0}
-	var a=view.parts[id].athlete032
+	var controlled=view.parts[id].athlete032
 	var staged: bool=game.stage_kick(cmd)
 	game.advance_kick()
 	view.sync(m,Model.STEP)
-	var first_clip: String=a.current_clip
-	var first_position: float=a.player.current_animation_position
-	var windup_ok: bool=staged and m.ball.owner==id and a.action_kind=="windup_shot" and first_clip.begins_with("kick_")
+	var first_clip: String=controlled.current_clip
+	var first_position: float=controlled.player.current_animation_position
+	var windup_ok: bool=staged and m.ball.owner==id and controlled.action_kind=="windup_shot" and first_clip.begins_with("kick_")
 	m.time+=.05
 	game.advance_kick()
 	view.sync(m,Model.STEP)
-	windup_ok=windup_ok and m.ball.owner==id and a.player.current_animation_position>first_position and a.player.current_animation_position<.40
+	windup_ok=windup_ok and m.ball.owner==id and controlled.player.current_animation_position>first_position and controlled.player.current_animation_position<.40
 	m.time+=.09
 	game.advance_kick()
 	view.sync(m,Model.STEP)
-	var release_ok: bool=m.ball.owner<0 and game.prepared_kick.is_empty() and a.action_kind=="shot" and a.current_clip==first_clip and absf(a.player.current_animation_position-.40)<.03
+	var release_ok: bool=m.ball.owner<0 and game.prepared_kick.is_empty() and controlled.action_kind=="shot" and controlled.current_clip==first_clip and absf(controlled.player.current_animation_position-.40)<.03
 	game.start_scene(3)
 	m.possess(m.user)
 	id=m.user
-	a=view.parts[id].athlete032
+	controlled=view.parts[id].athlete032
 	var cancel_ok: bool=game.stage_kick(cmd)
 	game.advance_kick()
 	view.sync(m,Model.STEP)
 	m.possess(12)
 	game.advance_kick()
 	view.sync(m,Model.STEP)
-	cancel_ok=cancel_ok and m.ball.owner==12 and game.prepared_kick.is_empty() and not a.current_clip.begins_with("kick_")
+	cancel_ok=cancel_ok and m.ball.owner==12 and game.prepared_kick.is_empty() and not controlled.current_clip.begins_with("kick_")
 	ok=ok and windup_ok and release_ok and cancel_ok
 	print("KICK_TIMELINE windup=",windup_ok," release=",release_ok," cancel=",cancel_ok)
 	game.start_scene(3)
@@ -83,18 +83,18 @@ func run() -> void:
 		m.pose(p,kind,.4)
 		m.time+=.2
 		view.sync(m,Model.STEP)
-		a=view.parts[id].athlete032
-		bridge_ok=bridge_ok and a.support_joints==8 and a.support_blend>.9
-		for t in range(a.rig.get_bone_count()):
-			var parent: int=a.rig.get_bone_parent(t)
+		controlled=view.parts[id].athlete032
+		bridge_ok=bridge_ok and controlled.support_joints==8 and controlled.support_blend>.9
+		for t in range(controlled.rig.get_bone_count()):
+			var parent: int=controlled.rig.get_bone_parent(t)
 			if parent<0:continue
-			var actual: float=a.rig.get_bone_global_pose(t).origin.distance_to(a.rig.get_bone_global_pose(parent).origin)
-			var expected: float=a.rig.get_bone_rest(t).origin.length()
+			var actual: float=controlled.rig.get_bone_global_pose(t).origin.distance_to(controlled.rig.get_bone_global_pose(parent).origin)
+			var expected: float=controlled.rig.get_bone_rest(t).origin.length()
 			bridge_max_error=maxf(bridge_max_error,absf(actual-expected))
 		bridge_cases+=1
 		m.time+=.3
 		view.sync(m,Model.STEP)
-		bridge_ok=bridge_ok and a.support_joints==0
+		bridge_ok=bridge_ok and controlled.support_joints==0
 	bridge_ok=bridge_ok and bridge_max_error<.002
 	ok=ok and bridge_ok
 	print("SUPPORT_BRIDGE cases=",bridge_cases," ok=",bridge_ok," length_error=",bridge_max_error)
