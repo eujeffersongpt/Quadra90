@@ -1,0 +1,53 @@
+name: Quadra 90 - laboratório 0.2.0 sem APK
+on:
+  push:
+    branches: ['dev/quadra90-020']
+    paths:
+      - 'research_020.py'
+      - '.github/workflows/lab-020.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Materializar revisão estável e experimental
+        run: |
+          set -euo pipefail
+          if [ ! -f godot/project.godot ]; then unzip -q Quadra_90_0.1.5_Preparacao_Android.zip; fi
+          python3 visual_016.py
+          python3 visual_017.py
+          python3 research_020.py
+      - name: Motor Godot
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Regressão nativa sem exportação
+        run: python3 Validar_e_Exportar.py --godot "$GODOT_BIN"
+      - name: Capturas reais sem APK
+        run: |
+          set -euo pipefail
+          if ! command -v xvfb-run >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y xvfb xauth libgl1-mesa-dri; fi
+          mkdir -p build/visual build/logs
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/visual_native_017.gd 2>&1 | tee build/logs/visual_020.log
+          if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/visual_020.log; then exit 1; fi
+          grep -q 'TOTAL 18/18' build/logs/visual_020.log
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/visual_017/"*.png build/visual/
+          test "$(find build/visual -name '*.png' | wc -l)" -eq 9
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: Quadra90-020-lab
+          path: |
+            build/logs/
+            build/validacao.json
+            build/visual/
+          if-no-files-found: warn
+          retention-days: 14
