@@ -12,6 +12,7 @@ on:
       - 'research_020g.py'
       - 'research_021.py'
       - 'research_021b.py'
+      - 'research_022.py'
       - 'assets/fictional_head_020.json'
       - '.github/workflows/lab-020.yml'
   workflow_dispatch:
@@ -38,6 +39,7 @@ jobs:
           python3 research_020g.py
           python3 research_021.py
           python3 research_021b.py
+          python3 research_022.py
       - name: Motor Godot
         run: |
           set -euo pipefail
