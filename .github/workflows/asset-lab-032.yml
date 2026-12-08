@@ -1,0 +1,32 @@
+name: Quadra 90 - laboratório anatômico 0.3.2
+on:
+  push:
+    branches: ['research/quadra90-031-assets']
+    paths:
+      - 'tools/asset_lab_032/**'
+      - '.github/workflows/asset-lab-032.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  body:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch CC0 source pinned revision
+        run: |
+          set -euo pipefail
+          mkdir -p build/body/source
+          BASE=https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data
+          curl -fL --retry 2 -o build/body/source/base.obj "$BASE/3dobjs/base.obj"
+          curl -fL --retry 2 -o build/body/source/default.mhskel "$BASE/rigs/default.mhskel"
+          curl -fL --retry 2 -o build/body/source/default_weights.mhw "$BASE/rigs/default_weights.mhw"
+          python3 tools/asset_lab_032/build_body.py build/body/source build/body/athlete.glb
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Quadra90-032-anatomy
+          path: |
+            build/body/athlete.glb
+            build/body/athlete.json
+          if-no-files-found: error

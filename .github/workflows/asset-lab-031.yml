@@ -62,6 +62,11 @@ jobs:
           python3 research_030c.py
           python3 research_030d.py
           python3 research_030e.py
+      - name: Import game audio and resources before native test
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --headless --editor --path godot --import 2>&1 | tee build/asset-lab/game-import.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:' build/asset-lab/game-import.log; then exit 1; fi
       - name: Real 22-athlete match motion comparison
         run: |
           set -euo pipefail
@@ -83,5 +88,6 @@ jobs:
             build/asset-lab/godot-import.log
             build/asset-lab/locomotion.json
             build/asset-lab/match-motion.log
+            build/asset-lab/game-import.log
             build/asset-lab/match/
           if-no-files-found: warn

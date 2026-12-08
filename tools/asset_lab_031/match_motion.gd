@@ -37,6 +37,8 @@ func run() -> void:
 	game.set_physics_process(false)
 	game.set_process(false)
 	game.start_scene(3)
+	if game.presentation==null or game.model==null or game.pitch==null:
+		printerr("GAME_INIT_FAIL");quit(1);return
 	var m=game.model
 	var view=game.pitch
 	var original_camera: bool=view.broadcast
