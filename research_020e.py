@@ -309,6 +309,10 @@ changes['hud.gd']=s
 s=read('project.godot')
 s=swap(s,'window/stretch/aspect="keep"','window/stretch/aspect="expand"')
 changes['project.godot']=s
+s=read('tests/native_020.gd')
+s=s.replace('Touch.AREAS.shoot.get_center()','t.area("shoot").get_center()').replace('Touch.AREAS.press.get_center()','t.area("press").get_center()')
+s=swap(s,'game.pointer_begin(1,Vector2(140,580))','game.pointer_begin(1,t.home_origin())')
+changes['tests/native_020.gd']=s
 changes['tests/native_020e.gd']='''extends SceneTree
 const Touch=preload("res://touch_input.gd")
 const Model=preload("res://match_model.gd")
