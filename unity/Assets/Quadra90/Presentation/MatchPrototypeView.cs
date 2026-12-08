@@ -35,7 +35,8 @@ namespace Quadra90.Presentation
         private readonly Transform[] athletes=new Transform[22];
         private Transform ball,marker;
         private Vec2 input;
-        private bool sprint,paused,ready;
+        private bool sprint,paused,suspended,ready;
+        private bool Frozen=>paused||suspended;
         private int pendingSwitch=-1;
         private string pendingAction="";
         private Vec2 pendingAim;
@@ -111,19 +112,20 @@ namespace Quadra90.Presentation
             }
         }
         // Input layer supplies screen vectors in Unity convention (up positive).
-        public void SetIntent(Vector2 screen,bool running){if(ready&&!paused){input=broadcast.ControlDirection(Vector2.ClampMagnitude(screen,1));sprint=running;}}
+        public void SetIntent(Vector2 screen,bool running){if(ready&&!Frozen){input=broadcast.ControlDirection(Vector2.ClampMagnitude(screen,1));sprint=running;}}
         public bool QueueAction(string action,Vector2 screen,double power)
         {
-            if(!ready||paused||pendingAction.Length!=0)return false;
+            if(!ready||Frozen||pendingAction.Length!=0)return false;
             if(action!="pass"&&action!="through"&&action!="loft"&&action!="shoot"&&action!="tackle"&&action!="slide")return false;
             pendingAction=action;pendingAim=broadcast.ControlDirection(Vector2.ClampMagnitude(screen,1));pendingPower=PlayMath.Clamp(power,0,1);return true;
         }
-        public void QueueSwitch(int id){if(ready&&!paused&&id>=0&&id<11)pendingSwitch=id;}
-        public void Pause(bool value){paused=value;input=new Vec2();sprint=false;pendingAction="";pendingSwitch=-1;clock.Reset();frames.Reset(match);governor.ResetWindow();}
-        private void OnApplicationPause(bool value)=>Pause(value);
+        public void QueueSwitch(int id){if(ready&&!Frozen&&id>=0&&id<11)pendingSwitch=id;}
+        private void ResetIntent(){input=new Vec2();sprint=false;pendingAction="";pendingSwitch=-1;match.Buffer.Clear();clock.Reset();frames.Reset(match);governor.ResetWindow();}
+        public void Pause(bool value){paused=value;ResetIntent();}
+        private void OnApplicationPause(bool value){suspended=value;ResetIntent();}
         private void Update()
         {
-            if(!ready||paused)return;
+            if(!ready||Frozen)return;
             clock.Advance(Time.unscaledDeltaTime,Step);
             Render(clock.Alpha);
             UpdateBudget(Time.unscaledDeltaTime);

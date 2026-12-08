@@ -13,20 +13,20 @@ namespace Quadra90.Presentation
         [SerializeField] private MatchPrototypeView view;
         private readonly TouchControls controls=new TouchControls();
         private Rect safe;
-        private bool paused;
+        private bool paused,suspended;
         private GUIStyle buttonStyle,scoreStyle;
         public void Bind(MatchPrototypeView source)=>view=source;
         private void OnEnable(){EnhancedTouchSupport.Enable();Touch.onFingerDown+=Down;Touch.onFingerMove+=Move;Touch.onFingerUp+=Up;}
         private void OnDisable(){Touch.onFingerDown-=Down;Touch.onFingerMove-=Move;Touch.onFingerUp-=Up;EnhancedTouchSupport.Disable();Clear();}
         private void Clear(){controls.Clear();if(view!=null)view.SetIntent(Vector2.zero,false);}
-        private void OnApplicationPause(bool value){if(value)Clear();}
+        private void OnApplicationPause(bool value){suspended=value;Clear();}
         private void OnApplicationFocus(bool value){if(!value)Clear();}
         private Vec2 Local(Vector2 p)=>new Vec2((p.x-safe.x)/Mathf.Max(1,safe.height),(p.y-safe.y)/Mathf.Max(1,safe.height));
         private void Refresh()
         {
             safe=Screen.safeArea;if(safe.height<1)safe=new Rect(0,0,Screen.width,Screen.height);
             controls.Layout(safe.width/Mathf.Max(1,safe.height));
-            controls.SetContext(view!=null&&view.Ready&&!paused?TouchControls.ForMatch(view.Model):ControlContext.Disabled);
+            controls.SetContext(view!=null&&view.Ready&&!paused&&!suspended?TouchControls.ForMatch(view.Model):ControlContext.Disabled);
         }
         private void Down(Finger f){Refresh();controls.Down(f.index,Local(f.currentTouch.screenPosition),Time.unscaledTimeAsDouble);}
         private void Move(Finger f){controls.Move(f.index,Local(f.currentTouch.screenPosition));}
@@ -50,13 +50,13 @@ namespace Quadra90.Presentation
         private void Update()
         {
             Refresh();
-            if(view==null||!view.Ready||paused)return;
+            if(view==null||!view.Ready||paused||suspended)return;
             Vec2 dir=controls.Direction;bool run=controls.Sprint;
             var k=Keyboard.current;
             if(k!=null&&controls.StickId<0)
             {
                 dir=new Vec2((k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0),(k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0)).Limit(1);
-                run=k.leftShiftKey.isPressed;
+                run=run||k.leftShiftKey.isPressed;
                 void Key(bool pressed,MobileAction action){if(pressed)Dispatch(new MobileCommand(action,dir,.6));}
                 Key(k.jKey.wasPressedThisFrame,TouchControls.ActionAt(controls.Context,0));
                 Key(k.kKey.wasPressedThisFrame,TouchControls.ActionAt(controls.Context,1));
@@ -90,7 +90,7 @@ namespace Quadra90.Presentation
             for(int i=0;i<5;i++)
             {
                 var a=TouchControls.ActionAt(controls.Context,i);if(a==MobileAction.None)continue;
-                var old=GUI.color;if(a==controls.Held)GUI.color=new Color(.7f,.95f,.55f,1);
+                var old=GUI.color;if(a==controls.Held||a==MobileAction.Sprint&&controls.Sprint)GUI.color=new Color(.7f,.95f,.55f,1);
                 GUI.Box(Area(controls.Center(i),TouchControls.ButtonRadius),Label(a),buttonStyle);
                 GUI.color=old;
             }

@@ -16,12 +16,13 @@ namespace Quadra90.Core
         public const double StickRadius=.11, ButtonRadius=.061;
         public int StickId{get;private set;}=-1;
         public int ActionId{get;private set;}=-1;
+        public int SprintId{get;private set;}=-1;
         public Vec2 Origin{get;private set;}
         public Vec2 Direction{get;private set;}
         public MobileAction Held{get;private set;}
         public double Aspect{get;private set;}=16.0/9;
         public ControlContext Context{get;private set;}=ControlContext.Disabled;
-        public bool Sprint=>Held==MobileAction.Sprint;
+        public bool Sprint=>SprintId>=0;
         private double started;
         public double Charge(double now)=>Held==MobileAction.None?0:PlayMath.Clamp((now-started)/.7,0,1);
         public static ControlContext ForMatch(Match m)
@@ -67,18 +68,21 @@ namespace Quadra90.Core
             Context=context;
             // Do not let a finger held on pass become a defensive tackle.
             ClearAction();
+            if(ActionAt(context,3)!=MobileAction.Sprint)SprintId=-1;
             if(context==ControlContext.Disabled)Clear();
         }
         public void Down(int id,Vec2 at,double now)
         {
-            if(Context==ControlContext.Disabled||id<0||id==StickId||id==ActionId)return;
+            if(Context==ControlContext.Disabled||id<0||id==StickId||id==ActionId||id==SprintId)return;
             if(StickId<0&&at.X<.43&&at.Y<.55)
             {StickId=id;Origin=at;Direction=new Vec2();return;}
+            if(ActionAt(Context,3)==MobileAction.Sprint&&(at-Center(3)).Length<=ButtonRadius)
+            {if(SprintId<0)SprintId=id;return;}
             if(ActionId>=0)return;
             for(int i=0;i<5;i++)
             {
                 var action=ActionAt(Context,i);
-                if(action!=MobileAction.None&&(at-Center(i)).Length<=ButtonRadius)
+                if(action!=MobileAction.None&&action!=MobileAction.Sprint&&(at-Center(i)).Length<=ButtonRadius)
                 {ActionId=id;Held=action;started=now;return;}
             }
         }
@@ -89,7 +93,7 @@ namespace Quadra90.Core
                 var delta=at-Origin;double length=delta.Length;
                 Direction=length<.018?new Vec2():delta.Normalized*PlayMath.Clamp((length-.018)/(StickRadius-.018),0,1);
             }
-            if(id==ActionId&&Held==MobileAction.Sprint&&!InHeld(at,.025))ClearAction();
+            if(id==SprintId&&(at-Center(3)).Length>ButtonRadius+.025)SprintId=-1;
         }
         private bool InHeld(Vec2 at,double margin)
         {
@@ -99,12 +103,13 @@ namespace Quadra90.Core
         public MobileCommand Up(int id,Vec2 at,double now,bool cancelled)
         {
             if(id==StickId){StickId=-1;Direction=new Vec2();return default;}
+            if(id==SprintId){SprintId=-1;return default;}
             if(id!=ActionId)return default;
             var action=Held;double power=.25+.75*Charge(now);Vec2 aim=Direction;
             bool valid=!cancelled&&action!=MobileAction.Sprint&&InHeld(at,.025);
             ClearAction();return valid?new MobileCommand(action,aim,power):default;
         }
         private void ClearAction(){ActionId=-1;Held=MobileAction.None;started=0;}
-        public void Clear(){StickId=-1;Origin=new Vec2();Direction=new Vec2();ClearAction();}
+        public void Clear(){StickId=-1;SprintId=-1;Origin=new Vec2();Direction=new Vec2();ClearAction();}
     }
 }
