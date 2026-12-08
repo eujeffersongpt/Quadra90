@@ -263,6 +263,14 @@ namespace Quadra90.Core
                     if(t<first){first=t;best=i;}
                 }
                 double boundary=Rules.FirstExit(before.Position,Ball.Position);
+                FrameHit woodwork=GoalFrame.Sweep(before,Ball);
+                if(woodwork.Valid&&woodwork.Fraction<=first&&woodwork.Fraction<=boundary)
+                {
+                    Ball=GoalFrame.Rebound(before,Ball,woodwork);
+                    // Preserve last touch and restart restrictions. Resolve the
+                    // next segment on the next fixed step, not a goal this tick.
+                    return;
+                }
                 if(boundary<=first&&!double.IsPositiveInfinity(boundary))
                 {
                     // Resolve the first whole-ball crossing before any later player contact.

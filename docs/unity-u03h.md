@@ -1,0 +1,2 @@
+# U0.3 H — goal frame collision
+Swept ball-center collision against capsule approximations of 12 cm diameter posts and crossbars at both goals; ordered ahead of line crossing and player contact when earlier. Reflection loses normal velocity, preserves last touch and restart restrictions. Synthetic high-speed and integrated mirrored post checks. Free-ball only; no net dynamics, owned-ball frame collision or residual substep time. Visual geometry still requires editor review. No APK.
