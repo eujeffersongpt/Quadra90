@@ -4,8 +4,14 @@ from pathlib import Path
 assets,log,dest=map(Path,sys.argv[1:4])
 dest.parent.mkdir(parents=True,exist_ok=True)
 sha=lambda data:hashlib.sha256(data).hexdigest()
-assert "UNITY_CORE_PARITY_PASS" in log.read_text()
-assert "FOOT_U05D_PASS" in log.read_text() and "TACTICS_U03E_PASS" in log.read_text()
+# Require each critical regression family, including the new period and input checks.
+evidence=log.read_text()
+required=("UNITY_CORE_PARITY_PASS","FOOT_U05D_PASS","TACTICS_U03E_PASS",
+          "KEEPER_LAW_U03F_PASS","PERIOD_U03G_PASS","TOUCH_U06A_PASS cases=66",
+          "MOTION_U05C_PASS","MATCH_U03_PASS ticks=21600","CAMERA_U04A_PASS")
+for marker in required:
+    assert marker in evidence, f"Missing validation: {marker}"
+subprocess.run(["git","diff","--exit-code","HEAD","--","unity"],check=True)
 revision=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
 tracked=subprocess.check_output(["git","ls-files","-z","unity","docs"],text=True).split("\0")
 entries={}

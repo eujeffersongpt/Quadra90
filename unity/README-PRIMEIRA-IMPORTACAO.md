@@ -17,3 +17,6 @@ O arquivo gerado pelo menu será um APK de diagnóstico separado do Godot, não 
 Os relatórios Evidence/manifest.json e Evidence/SHA256.json registram a revisão e a integridade dos arquivos. As animações e modelos ainda não foram importados nem validados visualmente no Unity. Uniformes, qualidade da malha, contato real pé-bola e desempenho são pontos de inspeção obrigatória.
 
 Consulte docs/unity-u09a.md e docs/adr/001-engine-selection.md para a arquitetura e limites. Não inclua credenciais, arquivos de licença ou chaves privadas no repositório. Nenhum serviço pago foi contratado.
+
+## Revisão U0.9 C
+Inclui o recuo ao goleiro (U0.3 F), controle independente de três toques (U0.6 B) e ciclo de dois tempos com troca de lado (U0.3 G). O relógio de diagnóstico representa 90 minutos em seis minutos de bola em jogo; sem acréscimos regulamentares. A prova de regressão no ZIP corresponde ao commit empacotado, não a uma compilação no editor Unity.
