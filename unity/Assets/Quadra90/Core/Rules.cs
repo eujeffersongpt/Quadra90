@@ -11,15 +11,15 @@ namespace Quadra90.Core
             if(kind==RestartKind.ThrowIn)return action=="pass"||action=="loft";
             return action=="pass"||action=="through"||action=="loft"||action=="shoot";
         }
-        public static bool InOwnPenaltyArea(int team,Vec2 ball)
+        public static bool InOwnPenaltyArea(int team,Vec2 ball,int attackSign=0)
         {
-            double side=team==0?-1:1;
+            double side=attackSign==0?(team==0?-1:1):-attackSign;
             return ball.X*side>=36.0&&ball.X*side<=Match.HalfLength+Flight.Radius&&Math.Abs(ball.Y)<=20.16;
         }
         public static uint OffsideSnapshot(Athlete[] players,int passer,Vec2 ball)
         {
             int team=players[passer].Team;
-            double side=team==0?1:-1;
+            double side=players[passer].AttackSign;
             double first=double.NegativeInfinity,second=double.NegativeInfinity;
             foreach(Athlete p in players)
             {

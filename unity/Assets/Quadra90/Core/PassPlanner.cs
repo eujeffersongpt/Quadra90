@@ -34,7 +34,7 @@ namespace Quadra90.Core
         public static PassPlan Select(Athlete[] roster,int id,Vec2 from,Vec2 aim,double speed,bool through,bool directional)
         {
             var carrier=roster[id];
-            double side=carrier.Team==0?1:-1;
+            double side=carrier.AttackSign;
             uint offside=Rules.OffsideSnapshot(roster,id,from);
             PassPlan best=new PassPlan(-1,from,double.NegativeInfinity,0);
             Vec2 axis=aim.Length>.01?aim.Normalized:carrier.Facing;
@@ -59,9 +59,9 @@ namespace Quadra90.Core
             }
             return best;
         }
-        public static bool ShotRange(int team,Vec2 position)
+        public static bool ShotRange(int team,Vec2 position,int attackSign=0)
         {
-            double x=(team==0?1:-1)*position.X;
+            double x=(attackSign==0?(team==0?1:-1):attackSign)*position.X;
             return x>=30&&Math.Abs(position.Y)<=21;
         }
     }

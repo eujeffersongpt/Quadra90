@@ -80,7 +80,9 @@ namespace Quadra90.Presentation
             if(view==null||!view.Ready)return;
             if(buttonStyle==null){buttonStyle=new GUIStyle(GUI.skin.box){alignment=TextAnchor.MiddleCenter,wordWrap=true};scoreStyle=new GUIStyle(GUI.skin.box){alignment=TextAnchor.MiddleCenter};}
             buttonStyle.fontSize=Mathf.Max(10,Mathf.RoundToInt(safe.height*.021f));scoreStyle.fontSize=Mathf.RoundToInt(safe.height*.029f);
-            GUI.Box(new Rect(safe.x+12,Screen.height-safe.yMax+8,safe.height*.48f,safe.height*.065f),$"QUADRA 90   {view.Model.Score[0]} - {view.Model.Score[1]}",scoreStyle);
+            var m=view.Model;int seconds=(int)m.MatchSeconds;
+            string time=m.Phase==MatchPhase.HalfTime?"INTERVALO":m.Phase==MatchPhase.Finished?"FIM":$"{seconds/60:00}:{seconds%60:00}";
+            GUI.Box(new Rect(safe.x+12,Screen.height-safe.yMax+8,safe.height*.66f,safe.height*.065f),$"Q90   {m.Score[0]} - {m.Score[1]}   {time}",scoreStyle);
             if(GUI.Button(new Rect(safe.xMax-safe.height*.15f,Screen.height-safe.yMax+8,safe.height*.13f,safe.height*.065f),paused?"VOLTAR":"PAUSA"))
             {paused=!paused;Clear();view.Pause(paused);}
             if(paused)return;
