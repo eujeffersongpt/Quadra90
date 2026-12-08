@@ -179,7 +179,8 @@ func best_intercept(team: int,path: Array[Dictionary],exclude: int=-1) -> int:
 	return best
 
 func choose_pressers() -> void:
-	intercept_path=forecast_ball() if ball.owner<0 else []
+	intercept_path.clear()
+	if ball.owner<0: intercept_path=forecast_ball()
 	for team in range(2):''')
 s=swap(s,'var best=best_arrival(team,predicted,exclude)','var best=best_intercept(team,intercept_path,exclude) if ball.owner<0 else -1\n\t\tif best<0: best=best_arrival(team,predicted,exclude)')
 s=swap(s,'var candidate=best_arrival(0,bounded_target(ball.p+(ball.v*.25).limit_length(5.0)),user)','var candidate=best_intercept(0,forecast_ball(),user) if ball.owner<0 else -1\n\t\tif candidate<0: candidate=best_arrival(0,bounded_target(ball.p+(ball.v*.25).limit_length(5.0)),user)')
