@@ -19,3 +19,11 @@ Comentários selecionados, não levantamento representativo nem medição compar
 4. Liga local: começar por calendário, tabela e salvamento local confiável depois de acertar a partida. Não entregar liga longa antes de a partida curta valer ser repetida.
 
 Critérios de entrega para o celular: [APK de teste jogável](unity-criterios-apk-de-teste.md).
+
+## Por que voltar amanhã
+
+A retenção deve vir da partida e da liga, não de punição por faltar um dia. Primeiro prove que o amistoso dá vontade de jogar de novo. Depois, experimente uma temporada curta com calendário local, tabela e adversários que joguem de maneiras reconhecíveis: pressão alta, bloco baixo e contra-ataque. O jogador deve poder fechar o app, voltar direto à próxima rodada e jogar à vontade sem rede, energia ou obrigação diária.
+
+**Teste de produto, após a aprovação do APK:** observe se o jogador consegue começar sem ajuda, se escolhe jogar uma segunda partida sem incentivo e o que o faria voltar em outro dia. Pergunte onde o jogo perdeu graça e qual adversário pareceu diferente. Registre respostas voluntárias e conclua apenas o que a amostra permite; não adicione rastreamento obrigatório para medir um jogo offline.
+
+**Renda é uma etapa separada:** a primeira hipótese a avaliar, depois que a partida gerar vontade de voltar, é cobrar uma vez por conteúdo opcional de qualidade, como uma expansão de liga ou de personalização fictícia. Não cobrar para ter vantagem na partida, não colocar anúncios interrompendo jogo, nem prender a liga principal à internet ou a uma assinatura. Nada de implementar cobrança, definir preço ou publicar em loja nesta etapa.
