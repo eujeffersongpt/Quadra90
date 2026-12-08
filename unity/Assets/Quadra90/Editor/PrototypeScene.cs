@@ -44,11 +44,29 @@ namespace Quadra90.Editor
             RenderSettings.ambientLight=new Color(.52f,.57f,.62f);
             var game=new GameObject("Quadra90 Diagnostic Match").AddComponent<MatchPrototypeView>();
             game.Configure(view,materials);
+            ConfigureAthleteLibrary(game);
             EditorUtility.SetDirty(game);
             if(!EditorSceneManager.SaveScene(scene,ScenePath))throw new IOException("Failed to save diagnostic scene");
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
             AssetDatabase.SaveAssets();
             Debug.Log("Q90_DIAGNOSTIC_SCENE_CREATED "+ScenePath);
+        }
+        private static void ConfigureAthleteLibrary(MatchPrototypeView view)
+        {
+            const string path="Assets/Quadra90/Imported/Athlete.glb";
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if(prefab==null){Debug.LogWarning("Q90_DIAGNOSTIC_ONLY: import audited Athlete.glb before creating production scene");return;}
+            var assets=AssetDatabase.LoadAllAssetsAtPath(path);
+            var clips=new AnimationClip[AthleteMotionView.Names.Length];
+            for(int i=0;i<clips.Length;i++)
+            {
+                foreach(var asset in assets)
+                    if(asset is AnimationClip clip&&clip.name==AthleteMotionView.Names[i]&&!clip.legacy){clips[i]=clip;break;}
+                if(clips[i]==null)throw new InvalidOperationException("Missing non-legacy imported clip "+AthleteMotionView.Names[i]+"; inspect glTFast animation import settings.");
+            }
+            if(prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length==0)throw new InvalidOperationException("Imported athlete has no skin");
+            view.ConfigureAthletes(prefab,clips);
+            Debug.Log("Q90_IMPORTED_ATHLETE_CONFIGURED clips=9");
         }
         private static Material MaterialAsset(string name,Color color,Shader shader)
         {

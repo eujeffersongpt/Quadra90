@@ -1,0 +1,111 @@
+name: Quadra 90 - Unity U0.5 licensed athlete assets
+on:
+  push:
+    branches: ['research/engine-unity6-urp']
+    paths: ['unity/AssetTools/**','.github/workflows/unity-assets.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch CC0 source pinned revision
+        run: |
+          set -euo pipefail
+          mkdir -p build/body/source
+          BASE=https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data
+          curl -fL --retry 2 -o build/body/source/base.obj "$BASE/3dobjs/base.obj"
+          curl -fL --retry 2 -o build/body/source/default.mhskel "$BASE/rigs/default.mhskel"
+          curl -fL --retry 2 -o build/body/source/default_weights.mhw "$BASE/rigs/default_weights.mhw"
+          python3 tools/asset_lab_032/build_body.py build/body/source build/body/athlete.glb
+      - name: Assemble verified locomotion library
+        run: |
+          set -euo pipefail
+          mkdir -p build/body/motion
+          curl --fail --location --retry 2 --max-time 120 -o build/body/motion/source.zip https://huggingface.co/datasets/Kinemiq/free-game-animations/resolve/6a6edb571a1be3441d777298aa0e6eb078228d94/KinemIQ_Free_Animations_CC0_GLB.zip
+          python3 tools/asset_lab_031/audit.py build/body/motion/source.zip build/body/motion/glb
+          python3 tools/asset_lab_031/merge_clips.py build/body/motion/glb build/body/motion/locomotion.glb
+      - name: Godot anatomical retarget and rendered pose tests
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 2 --max-time 180 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p build/body/project build/body/poses
+          printf 'config_version=5\n[application]\nconfig/name="Quadra90 Anatomy Lab"\n' > build/body/project/project.godot
+          cp tools/asset_lab_032/retarget.gd build/body/project/
+          if ! command -v xvfb-run >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y xvfb xauth libgl1-mesa-dri; fi
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --path build/body/project --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://retarget.gd -- "$GITHUB_WORKSPACE/build/body/motion/locomotion.glb" "$GITHUB_WORKSPACE/build/body/athlete.glb" "$GITHUB_WORKSPACE/build/body/poses" 2>&1 | tee build/body/retarget.log
+          grep -q RETARGET_032_PASS build/body/retarget.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:|SHADER ERROR:' build/body/retarget.log; then exit 1; fi
+          test "$(find build/body/poses -name '*.png' | wc -l)" -eq 10
+      - name: Bake retargeted clips to a single skinned athlete
+        run: python3 tools/asset_lab_032/bake_glb.py build/body/athlete.glb build/body/poses/baked.json build/body/athlete_motion.glb
+      - name: Resolve and record exact public dataset revision
+        run: |
+          set -euo pipefail
+          mkdir -p build/football
+          curl -fsSL --retry 2 --max-time 60 https://huggingface.co/api/datasets/EntVista/metrixel-cmu-mocap-clean -o build/football/dataset.json
+          REV=$(python3 -c 'import json;print(json.load(open("build/football/dataset.json"))["sha"])')
+          [[ "$REV" =~ ^[0-9a-f]{40}$ ]]
+          printf '%s\n' "$REV" > build/football/revision.txt
+          BASE=https://huggingface.co/datasets/EntVista/metrixel-cmu-mocap-clean/resolve/$REV
+          curl -fsSL --retry 2 --max-time 60 "$BASE/LICENSE.md" -o build/football/LICENSE.md
+          grep -qi 'commercial' build/football/LICENSE.md
+          for trial in 01 02 03 05; do
+            F="10_${trial}__soccer-kick-ball__120fps.bvh"
+            curl -fsSL --retry 2 --max-time 90 "$BASE/data/$F" -o "build/football/$F"
+          done
+      - name: Validate actual clips and detect candidate foot-swing windows
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/q90-motion-env"
+          "$RUNNER_TEMP/q90-motion-env/bin/pip" install --disable-pip-version-check numpy==2.2.6
+          "$RUNNER_TEMP/q90-motion-env/bin/python" tools/asset_lab_033/audit_kicks.py build/football | tee build/football/audit.log
+          grep -q FOOTBALL_SOURCE_AUDIT_PASS build/football/audit.log
+      - name: Build directional kick candidates from recorded motion
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/q90-motion-env/bin/python" tools/asset_lab_033/directions.py build/football | tee build/football/directions.log
+          grep -q FOOTBALL_DIRECTIONS_PASS build/football/directions.log
+      - name: Prepare experimental post-contact kick animations
+        run: |
+          set -euo pipefail
+          mkdir -p build/football/poses
+          cp tools/asset_lab_033/retarget_kicks.gd build/body/project/
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --path build/body/project --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://retarget_kicks.gd -- "$GITHUB_WORKSPACE/build/body/athlete.glb" "$GITHUB_WORKSPACE/build/football/directions.json" "$GITHUB_WORKSPACE/build/football/poses" 2>&1 | tee build/football/retarget.log
+          grep -q KICK_RETARGET_PASS build/football/retarget.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:' build/football/retarget.log; then exit 1; fi
+          python3 tools/asset_lab_032/bake_glb.py build/body/athlete.glb build/body/poses/baked.json build/body/athlete_with_kicks.glb build/football/poses/candidate_rotations.json
+      - name: Audit engine-neutral package and prepare import bundle
+        run: |
+          set -euo pipefail
+          mkdir -p build/unity-assets
+          python3 unity/AssetTools/audit_athlete.py build/body/athlete_with_kicks.glb build/unity-assets/athlete-report.json
+          cp build/body/athlete_with_kicks.glb build/unity-assets/Athlete.glb
+          cp build/body/athlete.json build/unity-assets/source-body.json
+          cp build/football/LICENSE.md build/unity-assets/CMU-LICENSE.md
+          cp build/football/revision.txt build/unity-assets/CMU-revision.txt
+          cp docs/football-mocap-033a.md build/unity-assets/PROVENANCE.md
+          sha256sum build/unity-assets/Athlete.glb > build/unity-assets/SHA256.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Quadra90-U05-athlete-import
+          path: build/unity-assets/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: Quadra90-U05-asset-evidence
+          path: |
+            build/body/retarget.log
+            build/body/poses/*.png
+            build/football/audit.log
+            build/football/retarget.log
+            build/football/poses/*.png
+          if-no-files-found: warn

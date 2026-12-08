@@ -1,0 +1,84 @@
+using System;
+using Quadra90.Core;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+
+namespace Quadra90.Presentation
+{
+    // Imported, pre-retargeted clips share one skeleton. No donor rig or
+    // per-frame import. Experimental animation controller; no contact IK yet.
+    public sealed class AthleteMotionView : MonoBehaviour
+    {
+        public static readonly string[] Names={"idle","walk","jog","sprint","recover","kick_01","kick_02","kick_03","kick_05"};
+        private PlayableGraph graph;
+        private AnimationMixerPlayable mixer;
+        private AnimationClipPlayable[] playables;
+        private AnimationClip[] clips;
+        private int active,previous;
+        private float blend=1,filtered;
+        private int kick=-1;
+        private double kickAt=-1;
+        public void Bind(GameObject prefab,AnimationClip[] library,Material shirt)
+        {
+            if(prefab==null||library==null||library.Length!=Names.Length)throw new ArgumentException("Athlete library missing");
+            clips=library;
+            var visual=Instantiate(prefab,transform,false);
+            visual.name="Anatomical athlete";
+            // Orientation of imported mesh must be checked in Unity visually.
+            foreach(var legacy in visual.GetComponentsInChildren<Animation>(true))legacy.enabled=false;
+            foreach(var anim in visual.GetComponentsInChildren<Animator>(true))anim.enabled=false;
+            var animRoot=visual.GetComponent<Animator>();if(animRoot==null)animRoot=visual.AddComponent<Animator>();
+            animRoot.enabled=true;animRoot.applyRootMotion=false;animRoot.runtimeAnimatorController=null;animRoot.cullingMode=AnimatorCullingMode.AlwaysAnimate;
+            var renderers=visual.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if(renderers.Length==0)throw new InvalidOperationException("Skinned mesh missing");
+            foreach(var r in renderers)
+            {
+                var mats=r.sharedMaterials;
+                for(int i=0;i<mats.Length;i++)if(mats[i]!=null&&mats[i].name.ToLowerInvariant().Contains("jersey"))mats[i]=shirt;
+                r.sharedMaterials=mats;
+            }
+            graph=PlayableGraph.Create("AthleteMotion");graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            mixer=AnimationMixerPlayable.Create(graph,clips.Length);
+            playables=new AnimationClipPlayable[clips.Length];
+            for(int i=0;i<clips.Length;i++)
+            {
+                if(clips[i]==null||clips[i].legacy)throw new InvalidOperationException("Non-legacy clip required: "+Names[i]);
+                playables[i]=AnimationClipPlayable.Create(graph,clips[i]);
+                playables[i].SetSpeed(0);graph.Connect(playables[i],0,mixer,i);mixer.SetInputWeight(i,i==0?1:0);
+            }
+            var output=AnimationPlayableOutput.Create(graph,"Athlete",animRoot);output.SetSourcePlayable(mixer);graph.Play();
+        }
+        public void Sync(Athlete athlete,Match model,float dt)
+        {
+            if(!graph.IsValid())return;
+            filtered=Mathf.Lerp(filtered,(float)athlete.Velocity.Length,1-Mathf.Exp(-Mathf.Max(0,dt)*12));
+            int next=filtered<.24f?0:filtered<2.1f?1:filtered<5.2f?2:3;
+            bool shooting=model.Buffer.Pending&&model.Buffer.Action=="shoot"&&model.Buffer.Athlete==athlete.Id&&model.Buffer.ContactAt>=0;
+            double time=model.Time;
+            if(shooting)
+            {
+                if(kick<0){kick=5+(athlete.Id+(int)model.TickNumber)%4;kickAt=model.Buffer.ContactAt;}
+                next=kick;
+            }
+            else if(kick>=0&&time>=kickAt&&time-kickAt<.48&&model.LastTouch==athlete.Id&&model.Owner<0)next=kick;
+            else {kick=-1;kickAt=-1;}
+            if(next!=active){previous=active;active=next;blend=0;playables[active].SetTime(0);}
+            blend=Mathf.Min(1,blend+Mathf.Max(0,dt)*12);
+            for(int i=0;i<clips.Length;i++)mixer.SetInputWeight(i,i==active?(previous==active?1:blend):i==previous?1-blend:0);
+            if(active>=5)
+            {
+                // Candidate phase from Godot research; not a measured Unity contact.
+                double t=time<kickAt?.16*PlayMath.Clamp(1-(kickAt-time)/.12,0,1):.16+(time-kickAt);
+                playables[active].SetTime(PlayMath.Clamp(t,0,clips[active].length));
+            }
+            else
+            {
+                double speed=active==0?1:active==1?Math.Max(.55,filtered/1.6):active==2?Math.Max(.65,filtered/3.8):Math.Max(.65,filtered/6.7);
+                playables[active].SetTime((playables[active].GetTime()+dt*speed)%Math.Max(.01,clips[active].length));
+            }
+            graph.Evaluate(0);
+        }
+        private void OnDestroy(){if(graph.IsValid())graph.Destroy();}
+    }
+}

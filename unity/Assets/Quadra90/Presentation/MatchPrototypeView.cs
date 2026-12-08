@@ -12,6 +12,10 @@ namespace Quadra90.Presentation
     public sealed class MatchPrototypeView : MonoBehaviour
     {
         [SerializeField] private BroadcastCameraView broadcast;
+        [SerializeField] private GameObject athletePrefab;
+        [SerializeField] private AnimationClip[] athleteClips;
+        private readonly AthleteMotionView[] motion=new AthleteMotionView[22];
+        public void ConfigureAthletes(GameObject prefab,AnimationClip[] clips){athletePrefab=prefab;athleteClips=clips;}
         [SerializeField] private Material grassA,grassB,line,home,away,keeperHome,keeperAway,ballMaterial,selection;
         private readonly Match match=new Match();
         private readonly MatchClock clock=new MatchClock();
@@ -45,8 +49,12 @@ namespace Quadra90.Presentation
                 var p=match.Players[i];
                 var root=new GameObject("Athlete_"+i.ToString("00")).transform;root.SetParent(transform,false);
                 athletes[i]=root;
-                var shape=Primitive(PrimitiveType.Capsule,"DIAGNOSTIC_BODY",root,new Vector3(0,.89f,0),new Vector3(.45f,.89f,.45f),p.Keeper?(p.Team==0?keeperHome:keeperAway):(p.Team==0?home:away));
-                shape.gameObject.name="Temporary_capsule";
+                Material kit=p.Keeper?(p.Team==0?keeperHome:keeperAway):(p.Team==0?home:away);
+                if(athletePrefab!=null)
+                {
+                    motion[i]=root.gameObject.AddComponent<AthleteMotionView>();motion[i].Bind(athletePrefab,athleteClips,kit);
+                }
+                else Primitive(PrimitiveType.Capsule,"Temporary_capsule",root,new Vector3(0,.89f,0),new Vector3(.45f,.89f,.45f),kit);
             }
             ball=Primitive(PrimitiveType.Sphere,"Ball",transform,Vector3.zero,Vector3.one*(float)(Flight.Radius*2),ballMaterial);
             marker=Primitive(PrimitiveType.Cylinder,"Controlled athlete",transform,Vector3.zero,new Vector3(.74f,.012f,.74f),selection);
@@ -102,6 +110,7 @@ namespace Quadra90.Presentation
             if(!ready||paused)return;
             clock.Advance(Time.unscaledDeltaTime,Step);
             Render(clock.Alpha);
+            for(int i=0;i<22;i++)if(motion[i]!=null)motion[i].Sync(match.Players[i],match,Time.unscaledDeltaTime);
         }
         private void Step()
         {
