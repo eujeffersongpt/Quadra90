@@ -1,0 +1,48 @@
+name: Quadra 90 - laboratório de futebol 0.3.3
+on:
+  push:
+    branches: ['research/quadra90-031-assets']
+    paths:
+      - 'tools/asset_lab_033/**'
+      - '.github/workflows/asset-lab-033.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kick-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Resolve and record exact public dataset revision
+        run: |
+          set -euo pipefail
+          mkdir -p build/football
+          curl -fsSL --retry 2 --max-time 60 https://huggingface.co/api/datasets/EntVista/metrixel-cmu-mocap-clean -o build/football/dataset.json
+          REV=$(python3 -c 'import json;print(json.load(open("build/football/dataset.json"))["sha"])')
+          [[ "$REV" =~ ^[0-9a-f]{40}$ ]]
+          printf '%s\n' "$REV" > build/football/revision.txt
+          BASE=https://huggingface.co/datasets/EntVista/metrixel-cmu-mocap-clean/resolve/$REV
+          curl -fsSL --retry 2 --max-time 60 "$BASE/LICENSE.md" -o build/football/LICENSE.md
+          grep -qi 'commercial' build/football/LICENSE.md
+          for trial in 01 02 03 05; do
+            F="10_${trial}__soccer-kick-ball__120fps.bvh"
+            curl -fsSL --retry 2 --max-time 90 "$BASE/data/$F" -o "build/football/$F"
+          done
+      - name: Validate actual clips and detect candidate foot-swing windows
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/q90-motion-env"
+          "$RUNNER_TEMP/q90-motion-env/bin/pip" install --disable-pip-version-check numpy==2.2.6
+          "$RUNNER_TEMP/q90-motion-env/bin/python" tools/asset_lab_033/audit_kicks.py build/football | tee build/football/audit.log
+          grep -q FOOTBALL_SOURCE_AUDIT_PASS build/football/audit.log
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: Quadra90-033-football-audit
+          path: |
+            build/football/revision.txt
+            build/football/LICENSE.md
+            build/football/inventory.json
+            build/football/audit.log
+          if-no-files-found: warn
