@@ -32,7 +32,17 @@ namespace Quadra90.Presentation
         private readonly AthleteMotionView[] motion=new AthleteMotionView[22];
         public void ConfigureAthletes(GameObject prefab,AnimationClip[] clips){athletePrefab=prefab;athleteClips=clips;}
         [SerializeField] private Material grassA,grassB,line,home,away,keeperHome,keeperAway,ballMaterial,selection;
-        private readonly Match match=new Match();
+        private const string DifficultyPreference="Q90.Offline.Difficulty";
+        private Match match=new Match();
+        public bool StartRematch(OpponentDifficulty difficulty)
+        {
+            if(!ready||Frozen||!match.TryStartRematch(difficulty))return false;
+            ResetIntent();
+            Render(1);broadcast.Bind(match);
+            PlayerPrefs.SetInt(DifficultyPreference,(int)difficulty);
+            PlayerPrefs.Save();
+            return true;
+        }
         private readonly MatchClock clock=new MatchClock();
         private readonly MatchFrames frames=new MatchFrames();
         private readonly Transform[] athletes=new Transform[22];
@@ -60,6 +70,7 @@ namespace Quadra90.Presentation
             if(broadcast==null||grassA==null||grassB==null||line==null||home==null||away==null||keeperHome==null||keeperAway==null||ballMaterial==null||selection==null)
             {Debug.LogError("Q90_SCENE_UNCONFIGURED");enabled=false;return;}
             Application.targetFrameRate=60;
+            match=new Match(difficulty:Match.ReadDifficulty(PlayerPrefs.GetInt(DifficultyPreference,(int)OpponentDifficulty.Standard)));
             renderCamera=broadcast.GetComponent<Camera>();
             if(HasLodImports)lodMeshes=SharedLodMeshes.Validate(athletePrefab,athleteLods);
             BuildPitch();

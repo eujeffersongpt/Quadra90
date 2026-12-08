@@ -64,7 +64,8 @@ namespace Quadra90.Core
             athlete.Motion=new MotionCue(++motionSequence,kind,Math.Max(0,Time-windup),Time,Time+duration,new Vec3(Ball.Position.X,Ball.Height,Ball.Position.Y));
         }
         public bool IsOffsideCandidate(int id)=>id>=0&&id<22&&(offsideMask&(1u<<id))!=0;
-        public OpponentDifficulty Difficulty{get;}
+        public OpponentDifficulty Difficulty{get;private set;}
+        public static OpponentDifficulty ReadDifficulty(int value)=>value==0?OpponentDifficulty.Relaxed:value==2?OpponentDifficulty.Challenging:OpponentDifficulty.Standard;
         private double OpponentDecisionScale=>Difficulty==OpponentDifficulty.Relaxed?1.65:Difficulty==OpponentDifficulty.Challenging?.65:1;
         public Match(double halfSeconds=180,OpponentDifficulty difficulty=OpponentDifficulty.Standard)
         {
@@ -73,6 +74,15 @@ namespace Quadra90.Core
                 throw new ArgumentOutOfRangeException(nameof(difficulty));
             Difficulty=difficulty;
             HalfTicks=(long)Math.Round(halfSeconds/Flight.Step);Reset();
+        }
+        public bool TryStartRematch(OpponentDifficulty difficulty)
+        {
+            if(Phase!=MatchPhase.Finished||ReadDifficulty((int)difficulty)!=difficulty)return false;
+            long sequence=motionSequence;
+            Difficulty=difficulty;
+            Reset();
+            motionSequence=sequence; // Presentation must not confuse a new shot with an old cue.
+            return true;
         }
         public void Reset()
         {

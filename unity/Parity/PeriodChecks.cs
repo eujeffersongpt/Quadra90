@@ -31,7 +31,13 @@ static class PeriodChecks
         for(int i=0;i<120;i++)m.Tick(new Vec2(1,0),true);
         Check(m.TickNumber==ticks&&(m.Ball.Position-ball).Length==0&&m.Owner==-1,"final is frozen");
         Check(TouchControls.ForMatch(m)==ControlContext.Disabled&&!m.Stage("pass",new Vec2(1,0),.5),"final disables input");
-        m.Reset();Check(m.Half==1&&m.ActiveTicks==0&&m.Score[0]==0&&m.Players[0].Home.X==-48,"reset restores original ends");
+        Check(!m.TryStartRematch((OpponentDifficulty)99)&&m.Phase==MatchPhase.Finished,"invalid setting cannot discard result");
+        int soundGeneration=m.Sounds.Generation;
+        Check(m.TryStartRematch(OpponentDifficulty.Challenging),"valid difficulty starts a rematch after full time");
+        Check(m.Phase==MatchPhase.Playing&&m.Difficulty==OpponentDifficulty.Challenging&&m.Sounds.Generation>soundGeneration,"new match applies difficulty and resets sound feed");
+        Check(m.Half==1&&m.ActiveTicks==0&&m.Score[0]==0&&m.Players[0].Home.X==-48,"rematch restores original ends");
+        Check(!m.TryStartRematch(OpponentDifficulty.Relaxed)&&m.Difficulty==OpponentDifficulty.Challenging,"difficulty cannot change in an active match");
+        Check(Match.ReadDifficulty(-1)==OpponentDifficulty.Standard&&Match.ReadDifficulty(99)==OpponentDifficulty.Standard,"invalid stored preference falls back to standard");
         for(int team=0;team<2;team++)
         {
             var g=ReachSecondHalf();int id=team*11+10;double side=g.AttackSign(team);

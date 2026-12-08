@@ -77,6 +77,20 @@ namespace Quadra90.Presentation
         {
             switch(a){case MobileAction.Pass:return "PASSE";case MobileAction.Through:return "ENFIA";case MobileAction.Loft:return "ALTO";case MobileAction.Shoot:return "CHUTE";case MobileAction.Tackle:return "DESARME";case MobileAction.Slide:return "CARRINHO";case MobileAction.Switch:return "TROCAR";case MobileAction.Sprint:return "CORRER";default:return "";}
         }
+        private void RematchChoices()
+        {
+            float width=Mathf.Min(safe.width*.86f,safe.height*1.18f), x=safe.center.x-width*.5f;
+            float top=Screen.height-safe.center.y-safe.height*.15f, row=safe.height*.08f;
+            GUI.Box(new Rect(x,top,width,row),"NOVA PARTIDA  ·  DIFICULDADE DA MÁQUINA",scoreStyle);
+            float gap=safe.height*.02f, item=(width-2*gap)/3;
+            if(GUI.Button(new Rect(x,top+row+gap,item,row),"TRANQUILO",buttonStyle))StartOfflineRematch(OpponentDifficulty.Relaxed);
+            if(GUI.Button(new Rect(x+item+gap,top+row+gap,item,row),"NORMAL",buttonStyle))StartOfflineRematch(OpponentDifficulty.Standard);
+            if(GUI.Button(new Rect(x+(item+gap)*2,top+row+gap,item,row),"DESAFIO",buttonStyle))StartOfflineRematch(OpponentDifficulty.Challenging);
+        }
+        private void StartOfflineRematch(OpponentDifficulty difficulty)
+        {
+            if(view.StartRematch(difficulty)){Clear();observedUser=-1;}
+        }
         private void OnGUI()
         {
             if(view==null||!view.Ready)return;
@@ -85,6 +99,7 @@ namespace Quadra90.Presentation
             var m=view.Model;int seconds=(int)m.MatchSeconds;
             string time=m.Phase==MatchPhase.HalfTime?"INTERVALO":m.Phase==MatchPhase.Finished?"FIM":$"{seconds/60:00}:{seconds%60:00}";
             GUI.Box(new Rect(safe.x+12,Screen.height-safe.yMax+8,safe.height*.66f,safe.height*.065f),$"Q90   {m.Score[0]} - {m.Score[1]}   {time}",scoreStyle);
+            if(m.Phase==MatchPhase.Finished){RematchChoices();return;}
             if(GUI.Button(new Rect(safe.xMax-safe.height*.15f,Screen.height-safe.yMax+8,safe.height*.13f,safe.height*.065f),paused?"VOLTAR":"PAUSA"))
             {paused=!paused;Clear();view.Pause(paused);}
             if(paused)return;
