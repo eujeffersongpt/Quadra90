@@ -92,6 +92,7 @@ static class Program
         PeriodChecks.Run();
         SelectionChecks.Run();
         GoalFrameChecks.Run();
+        KeeperReleaseChecks.Run();
         Console.WriteLine("UNITY_CORE_PARITY_PASS");
     }
 }

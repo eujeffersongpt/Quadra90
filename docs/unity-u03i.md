@@ -1,0 +1,2 @@
+# U0.3 I — keeper release eligibility
+A goalkeeper who releases a held ball cannot automatically regain it with the hands until another player touches it. A foot reception by the same restricted keeper does not clear that restriction. Controlled possession by another player, another keeper's parry, successful tackle, new restart and reset clear it. Conservative automatic eligibility rather than whistle for attempted illegal handling. Holding duration, deliberate handball outside the penalty area and the full rulebook remain open. Portable tests; editor still unvalidated.
