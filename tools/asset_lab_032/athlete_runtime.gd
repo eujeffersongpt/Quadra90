@@ -162,3 +162,93 @@ func sync_support(support: Skeleton3D,p: Dictionary,now: float) -> void:
 		var q: Quaternion=pose.basis.orthonormalized().get_rotation_quaternion().slerp(desired.orthonormalized().get_rotation_quaternion(),support_blend)
 		rig.set_bone_global_pose(t,Transform3D(Basis(q),pose.origin))
 		support_joints+=1
+
+# Spatial correction of a low shot: toe joint is a contact proxy, not the
+# actual shoe surface. All calculations stay in skeleton space.
+var contact_before: float=-1.0
+var contact_after: float=-1.0
+var contact_applied: bool=false
+const CONTACT_RADIUS: float=.1265
+const MAX_CONTACT_SHIFT: float=.24
+
+func bone_point(name: String) -> Vector3:
+	var index: int=rig.find_bone(name)
+	if index<0:return Vector3.INF
+	return rig.get_bone_global_pose(index).origin
+
+func align_segment(index: int,child: int,want: Vector3) -> bool:
+	var pose: Transform3D=rig.get_bone_global_pose(index)
+	var current: Vector3=rig.get_bone_global_pose(child).origin-pose.origin
+	if current.length_squared()<.000001 or want.length_squared()<.000001:return false
+	var rotation_delta:=Quaternion(current.normalized(),want.normalized())
+	rig.set_bone_global_pose(index,Transform3D(Basis(rotation_delta)*pose.basis,pose.origin))
+	return true
+
+func correct_low_contact(ball_world: Vector3,weight: float) -> bool:
+	contact_before=-1.0
+	contact_after=-1.0
+	contact_applied=false
+	if not active or not ball_world.is_finite() or weight<=0.0:return false
+	var ball: Vector3=rig.to_local(ball_world)
+	if ball.y<-.05 or ball.y>.60:return false
+	var hip: int=rig.find_bone("upperleg01.R")
+	var knee: int=rig.find_bone("lowerleg01.R")
+	var ankle: int=rig.find_bone("foot.R")
+	var toe: int=rig.find_bone("toe1-1.R")
+	if mini(mini(hip,knee),mini(ankle,toe))<0:return false
+	var h: Vector3=rig.get_bone_global_pose(hip).origin
+	var k: Vector3=rig.get_bone_global_pose(knee).origin
+	var a: Vector3=rig.get_bone_global_pose(ankle).origin
+	var t: Vector3=rig.get_bone_global_pose(toe).origin
+	var t_world: Vector3=rig.to_global(t)
+	contact_before=absf(t_world.distance_to(ball_world)-CONTACT_RADIUS)
+	contact_after=contact_before
+	if contact_before<.015:return false
+	var towards: Vector3=(t_world-ball_world).normalized()
+	if towards.length_squared()<.5:return false
+	var target_toe: Vector3=rig.to_local(ball_world+towards*CONTACT_RADIUS)
+	var correction: Vector3=target_toe-t
+	# Avoid visual snapping: unreachable targets remain visibly unresolved.
+	if correction.length()>MAX_CONTACT_SHIFT:correction=correction.normalized()*MAX_CONTACT_SHIFT
+	var target_ankle: Vector3=a+correction*clampf(weight,0.0,1.0)
+	var l1: float=h.distance_to(k)
+	var l2: float=k.distance_to(a)
+	var dvec: Vector3=target_ankle-h
+	if minf(l1,l2)<.001 or dvec.length()<.001:return false
+	var axis: Vector3=dvec.normalized()
+	var distance: float=clampf(dvec.length(),absf(l1-l2)+.001,l1+l2-.001)
+	var along: float=(l1*l1-l2*l2+distance*distance)/(2.0*distance)
+	var bend: Vector3=k-h-axis*(k-h).dot(axis)
+	if bend.length_squared()<.00001:bend=Vector3(0,0,-1)-axis*axis.dot(Vector3(0,0,-1))
+	if bend.length_squared()<.00001:return false
+	var solved_knee: Vector3=h+axis*along+bend.normalized()*sqrt(maxf(0.0,l1*l1-along*along))
+	var solved_ankle: Vector3=h+axis*distance
+	var old_hip: Quaternion=rig.get_bone_pose_rotation(hip)
+	var old_knee: Quaternion=rig.get_bone_pose_rotation(knee)
+	var old_ankle: Quaternion=rig.get_bone_pose_rotation(ankle)
+	var foot_basis: Basis=rig.get_bone_global_pose(ankle).basis
+	var solved: bool=align_segment(hip,knee,solved_knee-h)
+	if solved:solved=align_segment(knee,ankle,solved_ankle-solved_knee)
+	if solved:
+		var foot_pose: Transform3D=rig.get_bone_global_pose(ankle)
+		rig.set_bone_global_pose(ankle,Transform3D(foot_basis,foot_pose.origin))
+		var after_point: Vector3=rig.to_global(rig.get_bone_global_pose(toe).origin)
+		var new_error: float=absf(after_point.distance_to(ball_world)-CONTACT_RADIUS)
+		if is_finite(new_error) and new_error+.0001<contact_before:
+			contact_after=new_error
+			contact_applied=true
+			return true
+	rig.set_bone_pose_rotation(hip,old_hip)
+	rig.set_bone_pose_rotation(knee,old_knee)
+	rig.set_bone_pose_rotation(ankle,old_ankle)
+	return false
+
+func sync_contact(p: Dictionary,now: float) -> void:
+	contact_before=-1.0
+	contact_after=-1.0
+	contact_applied=false
+	if action_kind!="shot":return
+	var elapsed: float=now-float(p.get("pose_started",now))
+	if elapsed<0.0 or elapsed>.085:return
+	var ball: Vector3=p.get("pose_contact",Vector3.INF)
+	correct_low_contact(ball,1.0-smoothstep(.018,.085,elapsed))

@@ -60,6 +60,11 @@ func run() -> void:
 	game.advance_kick()
 	view.sync(m,Model.STEP)
 	var release_ok: bool=m.ball.owner<0 and game.prepared_kick.is_empty() and controlled.action_kind=="shot" and controlled.current_clip==first_clip and absf(controlled.player.current_animation_position-.40)<.03
+	var actual_before: float=controlled.contact_before
+	var actual_after: float=controlled.contact_after
+	var actual_applied: bool=controlled.contact_applied
+	ok=ok and (not actual_applied or (actual_before>=0.0 and actual_after<=actual_before))
+	print("SHOT_CONTACT_PROXY before_m=",actual_before," after_m=",actual_after," corrected=",actual_applied)
 	game.start_scene(3)
 	m.possess(m.user)
 	id=m.user
@@ -98,6 +103,35 @@ func run() -> void:
 	bridge_ok=bridge_ok and bridge_max_error<.002
 	ok=ok and bridge_ok
 	print("SUPPORT_BRIDGE cases=",bridge_cases," ok=",bridge_ok," length_error=",bridge_max_error)
+	# Deterministic reachable target near the actual toe on each body variant.
+	game.start_scene(3)
+	var contact_cases: int=0
+	var contact_passes: int=0
+	var contact_max_length_error: float=0.0
+	var total_before: float=0.0
+	var total_after: float=0.0
+	for piece in view.parts:
+		var athlete=piece.athlete032
+		athlete.sync_motion(0.0,0.0,{"pose":"shot","pose_started":150.0,"pose_until":150.4},150.0)
+		var toe: Vector3=athlete.bone_point("toe1-1.R")
+		if not toe.is_finite():continue
+		var ball_point: Vector3=athlete.rig.to_global(toe+Vector3(.16,0,-.06))
+		var left_before: Vector3=athlete.bone_point("foot.L")
+		var hip_before: Vector3=athlete.bone_point("upperleg01.R")
+		if athlete.rig.to_local(ball_point).y<-.05 or athlete.rig.to_local(ball_point).y>.60:continue
+		contact_cases+=1
+		var changed: bool=athlete.correct_low_contact(ball_point,1.0)
+		if changed and athlete.contact_after<athlete.contact_before and athlete.bone_point("foot.L").distance_to(left_before)<.001 and athlete.bone_point("upperleg01.R").distance_to(hip_before)<.001:
+			contact_passes+=1
+		total_before+=athlete.contact_before
+		total_after+=athlete.contact_after
+		for t in range(athlete.rig.get_bone_count()):
+			var parent: int=athlete.rig.get_bone_parent(t)
+			if parent<0:continue
+			var length: float=athlete.rig.get_bone_global_pose(t).origin.distance_to(athlete.rig.get_bone_global_pose(parent).origin)
+			contact_max_length_error=maxf(contact_max_length_error,absf(length-athlete.rig.get_bone_rest(t).origin.length()))
+	ok=ok and contact_cases>=4 and contact_passes==contact_cases and contact_max_length_error<.002
+	print("CONTACT_IK cases=",contact_cases," improved=",contact_passes," sum_before_m=",total_before," sum_after_m=",total_after," bone_length_error=",contact_max_length_error)
 	game.start_scene(3)
 	DirAccess.make_dir_recursive_absolute("user://runtime_032")
 	for i in range(360):

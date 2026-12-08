@@ -23,6 +23,6 @@ swap('\tavatar.setup(id,shirt,deep,skin)','''\tavatar.setup(id,shirt,deep,skin)
 \telse:
 \t\tpush_error("Anatomical athlete failed to initialize: %d" % id)''')
 swap('parts.append({"avatar":avatar,"node":p,','parts.append({"athlete032":athlete032,"avatar":avatar,"node":p,')
-swap('\t\tpiece.avatar.action_pose(p,model.time,piece.node.to_local(p.pose_contact))','\t\tpiece.avatar.action_pose(p,model.time,piece.node.to_local(p.pose_contact))\n\t\tpiece.athlete032.sync_motion(speed,delta,p,model.time,model.ball.owner==p.id)\n\t\tpiece.athlete032.sync_support(piece.avatar.skeleton,p,model.time)')
+swap('\t\tpiece.avatar.action_pose(p,model.time,piece.node.to_local(p.pose_contact))','\t\tpiece.avatar.action_pose(p,model.time,piece.node.to_local(p.pose_contact))\n\t\tpiece.athlete032.sync_motion(speed,delta,p,model.time,model.ball.owner==p.id)\n\t\tpiece.athlete032.sync_support(piece.avatar.skeleton,p,model.time)\n\t\tpiece.athlete032.sync_contact(p,model.time)')
 (P/"pitch_view.gd").write_text(s)
 print("RUNTIME_032_INTEGRATED")
