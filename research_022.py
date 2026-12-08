@@ -66,7 +66,7 @@ s=swap(s,'''				var correction: Vector2=(anchor-ball.p)*5.5
 				dribble_next_touch=time+lerpf(.25,.13,clampf(speed/7.7,0.0,1.0))''','''				var turn: float=p.face.dot(ball.v.normalized()) if ball.v.length()>.35 else 1.0
 				var interval: float=lerpf(.25,.13,clampf(speed/7.7,0.0,1.0))
 				if turn<.35: interval=minf(interval,.10)
-				var desired: Vector2=anchor+p.v*interval*.65
+				var desired: Vector2=anchor+(p.v*interval*.12).limit_length(.12)
 				var correction: Vector2=(desired-ball.p)*5.5
 				ball.v=(p.v+correction).limit_length(10.5)
 				if speed<.35: ball.v=((anchor-ball.p)*7.0).limit_length(2.4)
