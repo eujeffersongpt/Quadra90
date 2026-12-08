@@ -7,6 +7,7 @@ on:
       - 'research_020b.py'
       - 'research_020c.py'
       - 'research_020d.py'
+      - 'research_020e.py'
       - '.github/workflows/lab-020.yml'
   workflow_dispatch:
 permissions:
@@ -27,6 +28,7 @@ jobs:
           python3 research_020b.py
           python3 research_020c.py
           python3 research_020d.py
+          python3 research_020e.py
       - name: Motor Godot
         run: |
           set -euo pipefail
