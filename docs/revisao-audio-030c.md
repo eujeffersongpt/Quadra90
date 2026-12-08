@@ -1,0 +1,5 @@
+# 0.3.0 C — integração de áudio e ciclo de vida
+Base 030 B: 43.200 ticks, 4 execuções de 180 s, checkpoints repetidos iguais em ambas as cenas. 22/25 e 18/20 comandos aceitos; 24/24 gráficos. Run 47975594519.
+Diagnóstico confirmou instâncias AudioStreamWAV e AudioStreamPlaybackWAV. Fonte presentation.gd recuperada do ZIP original: torcida iniciava em _ready e era pausada, sem _exit_tree. Revisão: iniciar apenas durante jogo, parar em pausa/reset/saída e limpar streams de vozes. Integra novas amostras originais por evento confirmado e ganho/pitch por potência; textura de torcida combinada com crossfade. Não é gravação de estádio. Oito testes de áudio previstos; auditoria verbosa com falha se as duas execuções específicas ainda vazarem objetos.
+Animação: amplitude de braços usa velocidade visual suavizada; tronco inclina na direção real local do movimento. Não é biblioteca de mocap nem validação humana. Câmera intacta.
+Receita Android atualizada, sem marcador de exportação. Ainda falta verificar áudio audível, revisão gráfica em movimento, teste emulador e aparelho real. Não declarar zero bugs.

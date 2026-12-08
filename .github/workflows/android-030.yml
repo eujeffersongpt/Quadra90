@@ -60,6 +60,7 @@ jobs:
           python3 research_026_028.py
           python3 research_029_030.py
           python3 research_030b.py
+          python3 research_030c.py
       - name: Identificar candidato Android
         run: python3 release_030.py
       - uses: actions/setup-java@v5

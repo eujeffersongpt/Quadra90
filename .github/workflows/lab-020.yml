@@ -20,6 +20,7 @@ on:
       - 'research_026_028.py'
       - 'research_029_030.py'
       - 'research_030b.py'
+      - 'research_030c.py'
       - 'assets/fictional_head_020.json'
       - '.github/workflows/lab-020.yml'
   workflow_dispatch:
@@ -54,6 +55,7 @@ jobs:
           python3 research_026_028.py
           python3 research_029_030.py
           python3 research_030b.py
+          python3 research_030c.py
       - name: Motor Godot
         run: |
           set -euo pipefail
@@ -71,6 +73,10 @@ jobs:
           grep -nEi 'audio|sound|sfx|whistle|\.play\(' godot/main.gd godot/*.gd > build/logs/audio-routing.txt || true
           "$GODOT_BIN" --headless --verbose --path godot --audio-driver Dummy --script res://tests/native_022c.gd > build/logs/lifecycle-verbose.txt 2>&1
           grep -Ei 'leak|orphan|ObjectDB|Resource still|RID' build/logs/lifecycle-verbose.txt || true
+          "$GODOT_BIN" --headless --verbose --path godot --audio-driver Dummy --script res://tests/native_030c.gd > build/logs/audio-lifecycle.txt 2>&1
+          cat build/logs/audio-lifecycle.txt | grep -Ei 'PASS|FAIL|TOTAL|leak|orphan|ObjectDB|Resource still|RID' || true
+          grep -q 'TOTAL 8/8' build/logs/audio-lifecycle.txt
+          if grep -E 'Leaked instance:|ObjectDB instances were leaked' build/logs/audio-lifecycle.txt build/logs/lifecycle-verbose.txt; then exit 1; fi
       - name: Capturas reais sem APK
         run: |
           set -euo pipefail
