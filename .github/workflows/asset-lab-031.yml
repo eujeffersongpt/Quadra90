@@ -11,7 +11,7 @@ permissions:
 jobs:
   asset-lab:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - name: Download CC0 pinned source
@@ -33,6 +33,47 @@ jobs:
           "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --headless --path build/asset-lab/project --script res://probe.gd -- "$GITHUB_WORKSPACE/build/asset-lab/glb" 2>&1 | tee build/asset-lab/godot-import.log
           grep -q GODOT_ASSET_IMPORT_PASS build/asset-lab/godot-import.log
           if grep -E 'SCRIPT ERROR:|^ERROR:' build/asset-lab/godot-import.log; then exit 1; fi
+
+      - name: Assemble reusable mannequin locomotion
+        run: python3 tools/asset_lab_031/merge_clips.py build/asset-lab/glb build/asset-lab/locomotion.glb
+      - name: Materializar revisão estável e experimental
+        run: |
+          set -euo pipefail
+          if [ ! -f godot/project.godot ]; then unzip -q Quadra_90_0.1.5_Preparacao_Android.zip; fi
+          python3 visual_016.py
+          python3 visual_017.py
+          python3 research_020.py
+          python3 research_020b.py
+          python3 research_020c.py
+          python3 research_020d.py
+          python3 research_020e.py
+          python3 research_020f.py
+          python3 research_020g.py
+          python3 research_021.py
+          python3 research_021b.py
+          python3 research_022.py
+          python3 research_022b.py
+          python3 research_022c.py
+          python3 research_023.py
+          python3 research_024_025.py
+          python3 research_026_028.py
+          python3 research_029_030.py
+          python3 research_030b.py
+          python3 research_030c.py
+          python3 research_030d.py
+          python3 research_030e.py
+      - name: Real 22-athlete match motion comparison
+        run: |
+          set -euo pipefail
+          cp tools/asset_lab_031/match_motion.gd godot/tests/match_motion_031.gd
+          if ! command -v xvfb-run >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y xvfb xauth libgl1-mesa-dri; fi
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/match_motion_031.gd -- "$GITHUB_WORKSPACE/build/asset-lab/locomotion.glb" 2>&1 | tee build/asset-lab/match-motion.log
+          grep -q MATCH_MOTION_031_PASS build/asset-lab/match-motion.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:|SHADER ERROR:' build/asset-lab/match-motion.log; then exit 1; fi
+          mkdir -p build/asset-lab/match
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/motion_031/"*.png build/asset-lab/match/
+          test "$(find build/asset-lab/match -name '*.png' | wc -l)" -eq 9
+
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -40,4 +81,7 @@ jobs:
           path: |
             build/asset-lab/inventory.json
             build/asset-lab/godot-import.log
+            build/asset-lab/locomotion.json
+            build/asset-lab/match-motion.log
+            build/asset-lab/match/
           if-no-files-found: warn
