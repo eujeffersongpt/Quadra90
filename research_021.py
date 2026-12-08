@@ -87,6 +87,12 @@ s=swap(s,'if p.team==0 and pending_receiver>=0 and ball.last==user:','if p.team=
 # Save animations depend on the actual lateral reach; keeper distribution must not cause hops.
 s=swap(s,'pose(p,"dive" if absf(ball.p.y-p.p.y)>.72 else "save",.46)','pose(p,"dive" if absf(ball.p.y-p.p.y)>.95 and ball.v.length()>4.0 else "save",.46)')
 s=swap(s,'pose(p,"dive" if absf(ball.p.y-p.p.y)>.72 else "save",.32)','pose(p,"save",.28)')
+s=swap(s,'move_player(p,d.normalized(),minf(cap,d.length()*2.7),dt)\n\t\t\tif p.id==pressers', '''move_player(p,d.normalized(),minf(cap,d.length()*2.7),dt)
+			if p.keeper and ball.owner!=p.id:
+				var toward: Vector2=(ball.p-p.p).normalized()
+				if toward.length_squared()>.01:
+					p.face=p.face.rotated(clampf(p.face.angle_to(toward),-dt*12.0,dt*12.0)).normalized()
+			if p.id==pressers''')
 changes['match_model.gd']=s
 s=read('main.gd')
 s=swap(s,'model.sprint = touch.sprinting() or touch.action=="sprint" or Input.is_physical_key_pressed(KEY_SHIFT)','model.sprint = touch.action=="sprint" or Input.is_physical_key_pressed(KEY_SHIFT)')
@@ -98,6 +104,12 @@ s=swap(s,'return screen_direction(dir,broadcast_yaw if broadcast else 0.0)','''i
 	var x_axis=Vector2(right.x,right.z).normalized()
 	var y_axis=Vector2(-toward.x,-toward.z).normalized()
 	return (x_axis*dir.x+y_axis*dir.y).limit_length(1.0)''')
+s=swap(s,'var right: Vector3=Avatar020.gait(piece.phase,speed,1.0)','''var right: Vector3=Avatar020.gait(piece.phase,speed,1.0)
+		# Foot displacement follows actual velocity, not just body orientation.
+		var local_motion: Vector3=piece.node.transform.basis.inverse()*Vector3(p.v.x,0,p.v.y)
+		left=Avatar020.motion_foot(left,local_motion,-1.0,p.keeper)
+		right=Avatar020.motion_foot(right,local_motion,1.0,p.keeper)''')
+s=swap(s,'if p.pose=="dive":\n\t\t\t\t\t\tpiece.body.rotation.z=-clampf(contact.x,-1.0,1.0)*.55*blend','if p.pose=="dive":\n\t\t\t\t\t\tpiece.body.rotation.z=0.0')
 changes['pitch_view.gd']=s
 s=read('main.gd')
 s=swap(s,'model.sprint = touch.sprinting() or touch.action=="sprint" or Input.is_physical_key_pressed(KEY_SHIFT)','model.sprint = touch.action=="sprint" or Input.is_physical_key_pressed(KEY_SHIFT)')
@@ -133,10 +145,25 @@ s=swap(s,'position.y=.14*envelope','position.y=0.0')
 # Use a pelvis-height pivot, so a keeper rotates toward the ground rather than vaulting around the feet.
 s=swap(s,'position.x=side*.38*envelope\n\t\tposition.y=0.0','''var pivot=Vector3(0,.80,0)
 		position=pivot-Basis(Vector3.BACK,rotation.z)*pivot+Vector3(side*.30*envelope,-.45*envelope,0)''')
+s+='''
+# Direction-aware steps. Short lateral shuffle for keeper; no vertical root hop.
+static func motion_foot(foot: Vector3,velocity: Vector3,side: float,keeper: bool) -> Vector3:
+	var base=Vector3(side*.13,.10,0)
+	var flat=Vector3(velocity.x,0,velocity.z)
+	if flat.length()<.12: return base
+	var stride: float=foot.z
+	var forward: Vector3=flat.normalized()
+	if keeper:
+		base.x=side*.17
+		stride=clampf(stride,-.17,.17)
+		return base-forward*stride+Vector3(0,clampf(foot.y-.10,0.0,.055),0)
+	return base-forward*stride+Vector3(0,foot.y-.10,0)
+'''
 changes['avatar_020.gd']=s
 changes['tests/native_021.gd']='''extends SceneTree
 const Model=preload("res://match_model.gd")
 const Touch=preload("res://touch_input.gd")
+const Avatar=preload("res://avatar_020.gd")
 var total:=0
 var failed:=0
 func check(ok: bool,label: String) -> void:
@@ -183,6 +210,10 @@ func run() -> void:
 	p.p=Vector2.ZERO;p.v=Vector2(5,0);p.face=Vector2.RIGHT
 	for i in range(30): m.move_player(p,Vector2.LEFT,5.45,Model.STEP)
 	check(p.v.x<-.5 and p.face.x<-.9,"inversão de direção responsiva")
+	var foot: Vector3=Avatar.motion_foot(Vector3(-.13,.24,.30),Vector3(3,0,0),-1.0,true)
+	check(absf(foot.z)<.001 and foot.y<=.15501 and foot.x<-.17,"goleiro usa passo lateral curto sem salto")
+	var step: Vector3=Avatar.motion_foot(Vector3(-.13,.18,.25),Vector3(3,0,0),-1.0,false)
+	check(step.x<-.13 and absf(step.z)<.001,"passada acompanha mudança de direção")
 	var t=Touch.new()
 	t.allowed=["shoot","sprint"]
 	t.begin(1,t.home_origin(),0.0)
