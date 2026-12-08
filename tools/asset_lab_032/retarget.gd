@@ -136,6 +136,7 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	player.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var samples: int=0
+	var baked: Dictionary={}
 	var moved: bool=false
 	var rest_knee: Basis=target.get_bone_global_rest(target.find_bone("lowerleg01.L")).basis
 	var max_length_error: float=0.0
@@ -143,8 +144,14 @@ func run() -> void:
 		if not player.has_animation(clip):quit(1);return
 		player.play(clip)
 		var duration: float=player.get_animation(clip).length
-		for k in range(12):
-			player.seek(duration*float(k)/12.0,true)
+		var count: int=maxi(2,ceili(duration*30.0)+1)
+		var times: Array=[]
+		var tracks: Dictionary={}
+		for t in mapping:tracks[target.get_bone_name(t)]=[]
+		for k in range(count):
+			var time: float=duration*float(k)/float(count-1)
+			player.seek(time,true)
+			times.append(time)
 			if not transfer(source,target,mapping):quit(1);return
 			for t in range(target.get_bone_count()):
 				var p: int=target.get_bone_parent(t)
@@ -154,13 +161,21 @@ func run() -> void:
 				max_length_error=maxf(max_length_error,absf(actual-expected))
 			var knee: Basis=target.get_bone_global_pose(target.find_bone("lowerleg01.L")).basis
 			moved=moved or not knee.is_equal_approx(rest_knee)
+			for t in mapping:
+				var q: Quaternion=target.get_bone_pose_rotation(t).normalized()
+				tracks[target.get_bone_name(t)].append([q.x,q.y,q.z,q.w])
 			samples+=1
-			if k in [2,7]:
+			if k in [roundi(float(count-1)*.20),roundi(float(count-1)*.65)]:
 				await process_frame
 				await RenderingServer.frame_post_draw
 				if root.get_texture().get_image().save_png(out.path_join("%s_%02d.png"%[clip,k]))!=OK:quit(1);return
+		baked[clip]={"times":times,"rotations":tracks}
+	var bake_file:=FileAccess.open(out.path_join("baked.json"),FileAccess.WRITE)
+	if bake_file==null:quit(1);return
+	bake_file.store_string(JSON.stringify(baked))
+	bake_file.close()
 	print("RETARGET_RESULT mapped=",mapping.size()," samples=",samples," bone_length_error=",max_length_error," moved=",moved)
-	var ok: bool=samples==60 and moved and max_length_error<.002
+	var ok: bool=samples>=60 and moved and max_length_error<.002
 	stage.queue_free()
 	await process_frame
 	if ok:print("RETARGET_032_PASS")

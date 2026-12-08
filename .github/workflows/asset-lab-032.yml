@@ -11,7 +11,7 @@ permissions:
 jobs:
   body:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - name: Fetch CC0 source pinned revision
@@ -46,6 +46,49 @@ jobs:
           grep -q RETARGET_032_PASS build/body/retarget.log
           if grep -E 'SCRIPT ERROR:|^ERROR:|SHADER ERROR:' build/body/retarget.log; then exit 1; fi
           test "$(find build/body/poses -name '*.png' | wc -l)" -eq 10
+      - name: Bake retargeted clips to a single skinned athlete
+        run: python3 tools/asset_lab_032/bake_glb.py build/body/athlete.glb build/body/poses/baked.json build/body/athlete_motion.glb
+      - name: Materializar revisão estável e experimental
+        run: |
+          set -euo pipefail
+          if [ ! -f godot/project.godot ]; then unzip -q Quadra_90_0.1.5_Preparacao_Android.zip; fi
+          python3 visual_016.py
+          python3 visual_017.py
+          python3 research_020.py
+          python3 research_020b.py
+          python3 research_020c.py
+          python3 research_020d.py
+          python3 research_020e.py
+          python3 research_020f.py
+          python3 research_020g.py
+          python3 research_021.py
+          python3 research_021b.py
+          python3 research_022.py
+          python3 research_022b.py
+          python3 research_022c.py
+          python3 research_023.py
+          python3 research_024_025.py
+          python3 research_026_028.py
+          python3 research_029_030.py
+          python3 research_030b.py
+          python3 research_030c.py
+          python3 research_030d.py
+          python3 research_030e.py
+      - name: Import game resources
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --headless --editor --path godot --import 2>&1 | tee build/body/game-import.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:' build/body/game-import.log; then exit 1; fi
+      - name: Full anatomical squad in match, original broadcast camera
+        run: |
+          set -euo pipefail
+          cp tools/asset_lab_031/match_motion.gd godot/tests/match_motion_031.gd
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/match_motion_031.gd -- "$GITHUB_WORKSPACE/build/body/athlete_motion.glb" 2>&1 | tee build/body/anatomy-match.log
+          grep -q MATCH_MOTION_031_PASS build/body/anatomy-match.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:|SHADER ERROR:' build/body/anatomy-match.log; then exit 1; fi
+          mkdir -p build/body/match
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/motion_031/"*.png build/body/match/
+          test "$(find build/body/match -name '*.png' | wc -l)" -eq 9
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -55,4 +98,8 @@ jobs:
             build/body/athlete.json
             build/body/retarget.log
             build/body/poses/
+            build/body/athlete_motion.glb
+            build/body/game-import.log
+            build/body/anatomy-match.log
+            build/body/match/
           if-no-files-found: error
