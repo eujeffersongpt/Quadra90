@@ -52,6 +52,24 @@ static class TacticChecks
             shell.Players[cover].Position=new Vec2(0,26);
             Check(shell.DefensiveCover(team,presser,spot)==-1,"no distant defender pulled out of shape");
         }
+        long relaxed=FirstCpuPass(OpponentDifficulty.Relaxed), standard=FirstCpuPass(OpponentDifficulty.Standard), challenging=FirstCpuPass(OpponentDifficulty.Challenging);
+        Check(challenging>0&&challenging<standard&&standard<relaxed,"opponent decisions are progressively quicker");
+        var defaultMatch=new Match();
+        Check(defaultMatch.Difficulty==OpponentDifficulty.Standard,"standard preserves the existing default");
+        var configured=new Match(difficulty:OpponentDifficulty.Challenging);
+        configured.Reset();
+        Check(configured.Difficulty==OpponentDifficulty.Challenging,"match reset retains chosen difficulty");
         Console.WriteLine($"TACTICS_U03E_PASS cases={cases}");
+    }
+    static long FirstCpuPass(OpponentDifficulty difficulty)
+    {
+        var m=new Match(difficulty:difficulty);
+        foreach(var p in m.Players)p.Position=new Vec2(p.Team==0?-35:30,p.Team==0?27:-29);
+        var carrier=m.Players[17];carrier.Position=new Vec2(20,0);carrier.Facing=new Vec2(-1,0);
+        m.Players[18].Position=new Vec2(5,3);
+        m.Possess(17);
+        for(int i=0;i<70&&carrier.Motion.Kind==MotionKind.None;i++)m.Tick(new Vec2());
+        Check(carrier.Motion.Kind==MotionKind.Pass,"CPU still picks the open outlet: "+difficulty);
+        return m.TickNumber;
     }
 }

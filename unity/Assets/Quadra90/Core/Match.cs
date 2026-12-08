@@ -1,6 +1,7 @@
 using System;
 namespace Quadra90.Core
 {
+    public enum OpponentDifficulty { Relaxed, Standard, Challenging }
     public enum ChallengeResult { Rejected, Missed, Won, Foul }
     public enum MatchPhase { Playing, Goal, Restart, Finished, HalfTime }
     public enum RestartKind { Kickoff, ThrowIn, Corner, GoalKick, IndirectFreeKick, DirectFreeKick, Penalty }
@@ -63,9 +64,14 @@ namespace Quadra90.Core
             athlete.Motion=new MotionCue(++motionSequence,kind,Math.Max(0,Time-windup),Time,Time+duration,new Vec3(Ball.Position.X,Ball.Height,Ball.Position.Y));
         }
         public bool IsOffsideCandidate(int id)=>id>=0&&id<22&&(offsideMask&(1u<<id))!=0;
-        public Match(double halfSeconds=180)
+        public OpponentDifficulty Difficulty{get;}
+        private double OpponentDecisionScale=>Difficulty==OpponentDifficulty.Relaxed?1.65:Difficulty==OpponentDifficulty.Challenging?.65:1;
+        public Match(double halfSeconds=180,OpponentDifficulty difficulty=OpponentDifficulty.Standard)
         {
             if(double.IsNaN(halfSeconds)||double.IsInfinity(halfSeconds)||halfSeconds<1||halfSeconds>3600)throw new ArgumentOutOfRangeException(nameof(halfSeconds));
+            if(difficulty!=OpponentDifficulty.Relaxed&&difficulty!=OpponentDifficulty.Standard&&difficulty!=OpponentDifficulty.Challenging)
+                throw new ArgumentOutOfRangeException(nameof(difficulty));
+            Difficulty=difficulty;
             HalfTicks=(long)Math.Round(halfSeconds/Flight.Step);Reset();
         }
         public void Reset()
@@ -280,12 +286,12 @@ namespace Quadra90.Core
                     var outlet=PassPlanner.Select(Players,p.Id,Ball.Position,p.Facing,17.6,false,false);
                     Strike(p.Id,outlet.Valid?"pass":"loft",outlet.Valid?outlet.Target-Ball.Position:new Vec2(p.AttackSign,0),.8);p.Ready=Time+.8;
                 }
-                else if(Owner>=11&&!Hands&&Time>=p.Ready&&Time-possessedAt>.24)
+                else if(Owner>=11&&!Hands&&Time>=p.Ready&&Time-possessedAt>.24*OpponentDecisionScale)
                 {
                     var outlet=PassPlanner.Select(Players,p.Id,Ball.Position,p.Facing,17.6,false,false);
                     if(outlet.Valid&&(outlet.Target.X-p.Position.X)*p.AttackSign>3&&outlet.Clearance>1.1)
                     {Strike(p.Id,"pass",outlet.Target-Ball.Position,.8);p.Ready=Time+.8;}
-                    else p.Ready=Time+.25;
+                    else p.Ready=Time+.25*OpponentDecisionScale;
                 }
                 else if(Owner>=0&&!Hands)
                 {
