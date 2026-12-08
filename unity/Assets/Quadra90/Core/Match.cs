@@ -236,14 +236,18 @@ namespace Quadra90.Core
                 Strike(User,Buffer.Action,Buffer.Aim,Buffer.Power,Buffer.FirstTouch?.06:Buffer.Action=="shoot"?.12:.075,assist:true);
                 Buffer.Acknowledge(true);
             }
-            int[] press={Closest(0),Closest(1)};
+            // This runs every simulation step. Keep the two pressers in locals
+            // rather than allocating an array or scanning the team in possession.
+            int attackingTeam=Owner>=0?Players[Owner].Team:-1;
+            int pressHome=attackingTeam==0?-1:Closest(0);
+            int pressAway=attackingTeam==1?-1:Closest(1);
             int cover=-1;
             Vec2 coverTarget=new Vec2();
             if(Owner>=0&&!Hands)
             {
                 int defending=1-Players[Owner].Team;
                 coverTarget=ClampField(Ball.Position-new Vec2(AttackSign(defending)*5,PlayMath.Clamp(Ball.Position.Y*.2,-3,3)));
-                cover=DefensiveCover(defending,press[defending],coverTarget);
+                cover=DefensiveCover(defending,defending==0?pressHome:pressAway,coverTarget);
             }
             for(int i=0;i<22;i++)
             {
@@ -255,7 +259,7 @@ namespace Quadra90.Core
                     Vec2 target;
                     if(p.Keeper)target=KeeperSetPoint(p.AttackSign,Ball.Position,Owner>=0&&Players[Owner].Team!=p.Team);
                     else if(i==Owner)target=ClampField(p.Position+new Vec2(p.AttackSign*10,0));
-                    else if(i==press[p.Team]&&(Owner<0||Players[Owner].Team!=p.Team))target=Ball.Position;
+                    else if(i==(p.Team==0?pressHome:pressAway))target=Ball.Position;
                     else if(i==cover)target=coverTarget;
                     else target=ClampField(p.Home+(Ball.Position-p.Home)*.13);
                     Vec2 d=target-p.Position;desired=d.Length>.25?d.Normalized:new Vec2();

@@ -43,6 +43,14 @@ static class PresentationChecks
                 double dx=a.X-b.X,dy=a.Y-b.Y,dz=a.Z-b.Z;
                 Check(dx*dx+dy*dy+dz*dz>.20,"original kit RGB values separated");
             }
+        var matchBudget=new Match();
+        var stick=new Vec2(.8,.1);
+        for(int i=0;i<180;i++)matchBudget.Tick(stick,true);
+        long beforeAlloc=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<600;i++)matchBudget.Tick(stick,true);
+        long tickAlloc=GC.GetAllocatedBytesForCurrentThread()-beforeAlloc;
+        Check(tickAlloc<=128,"avoid recurring managed allocations during match ticks, bytes="+tickAlloc);
+        Console.WriteLine("MATCH_TICK_GC_PASS ticks=600 bytes="+tickAlloc);
         Console.WriteLine($"PRESENTATION_U04B_PASS rates=5 frames={frames} simulation_ticks_per_run=600");
     }
 }
