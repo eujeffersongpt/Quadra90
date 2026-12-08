@@ -45,6 +45,10 @@ namespace Quadra90.Core
         private RestartKind restrictedKind;
         private int restrictedTeam=-1;
         private long motionSequence;
+        // Conservative back-pass model: deliberate foot release or direct throw
+        // by a teammate blocks automatic handling until controlled possession.
+        private int handsBlockedTeam=-1;
+        public bool CanHandle(int id,Vec2 contact)=>id>=0&&id<22&&Players[id].Keeper&&Players[id].Team!=handsBlockedTeam&&Rules.InOwnPenaltyArea(Players[id].Team,contact);
         private void Emit(Athlete athlete,MotionKind kind,double duration,double windup=0)
         {
             athlete.Motion=new MotionCue(++motionSequence,kind,Math.Max(0,Time-windup),Time,Time+duration,new Vec3(Ball.Position.X,Ball.Height,Ball.Position.Y));
@@ -61,16 +65,17 @@ namespace Quadra90.Core
         public void Possess(int id,bool hands=false)
         {
             if(id<0||id>=22||hands&&!Players[id].Keeper)throw new ArgumentException("Invalid possession");
-            Owner=id;LastTouch=id;Hands=hands;nextTouch=Time;possessedAt=Time;offsideMask=0;
+            Owner=id;LastTouch=id;Hands=hands;nextTouch=Time;possessedAt=Time;offsideMask=0;handsBlockedTeam=-1;
             if(directRestartTaker!=id)directRestartTaker=-1;
             if(restrictedTaker!=id){restrictedTaker=-1;restrictedTeam=-1;}
             Athlete p=Players[id];
             Ball=new BallState(p.Position+p.Facing*.48,new Vec2(),hands?.95:Flight.Radius,0,0);
         }
-        public void Launch(int id,Vec2 velocity,double lift,double spin=0,bool deliberate=true)
+        public void Launch(int id,Vec2 velocity,double lift,double spin=0,bool deliberate=true,bool blocksHandling=true)
         {
             if(id<0||id>=22||Owner!=id)throw new InvalidOperationException("Launch requires possession");
             offsideMask=deliberate&&id!=directRestartTaker?Rules.OffsideSnapshot(Players,id,Ball.Position):0;
+            handsBlockedTeam=deliberate&&blocksHandling?Players[id].Team:-1;
             directRestartTaker=-1;
             Owner=-1;Hands=false;LastTouch=id;locked=id;lockedUntil=Time+.18;
             Ball.Velocity=velocity;Ball.Vertical=lift;Ball.Spin=spin;
@@ -104,7 +109,7 @@ namespace Quadra90.Core
             if((Ball.Position-defender.Position).Length>(slide?1.52:1.24))return ChallengeResult.Missed;
             // Dislodge the ball; a tackle is not a guaranteed change of possession.
             Owner=-1;Hands=false;LastTouch=id;locked=id;lockedUntil=Time+.18;
-            offsideMask=0;directRestartTaker=-1;Buffer.Clear();
+            offsideMask=0;directRestartTaker=-1;handsBlockedTeam=-1;Buffer.Clear();
             carrier.Ready=Math.Max(carrier.Ready,Time+.20);
             Vec2 direction=(Ball.Position-defender.Position).Normalized;
             if(direction.Length<.001)direction=defender.Facing;
@@ -195,8 +200,12 @@ namespace Quadra90.Core
                 for(int i=0;i<22;i++)
                 {
                     Athlete p=Players[i];if(Time<p.Ready||i==locked&&Time<lockedUntil)continue;
-                    bool canHandle=p.Keeper&&Rules.InOwnPenaltyArea(p.Team,Ball.Position);
-                    double t=Flight.Contact(before.Position,Ball.Position,before.Height,Ball.Height,p.Position,canHandle?1.0:.56,canHandle?2.3:.91);
+                    double t=Flight.Contact(before.Position,Ball.Position,before.Height,Ball.Height,p.Position,.56,.91);
+                    if(p.Keeper&&p.Team!=handsBlockedTeam)
+                    {
+                        double hand=Flight.Contact(before.Position,Ball.Position,before.Height,Ball.Height,p.Position,1.0,2.3);
+                        if(!double.IsPositiveInfinity(hand)&&CanHandle(i,before.Position+(Ball.Position-before.Position)*hand))t=Math.Min(t,hand);
+                    }
                     if(t<first){first=t;best=i;}
                 }
                 double boundary=Rules.FirstExit(before.Position,Ball.Position);
@@ -216,7 +225,7 @@ namespace Quadra90.Core
                     if(best==restrictedTaker){BeginRestart(RestartKind.IndirectFreeKick,1-p.Team,ClampField(Ball.Position));return;}
                     restrictedTaker=-1;restrictedTeam=-1;
                     if(IsOffsideCandidate(best)){BeginRestart(RestartKind.IndirectFreeKick,1-p.Team,ClampField(Ball.Position));return;}
-                    bool handle=p.Keeper&&Rules.InOwnPenaltyArea(p.Team,Ball.Position);
+                    bool handle=CanHandle(best,Ball.Position);
                     if(handle)
                     {
                         KeeperResult r=ActionMath.KeeperContact(Ball.Velocity,p.Velocity,Ball.Height,Math.Abs(Ball.Position.Y-p.Position.Y));
@@ -250,11 +259,11 @@ namespace Quadra90.Core
             }
             double lift=shot?PlayMath.ShotLift(Math.Max(1,Math.Abs((p.Team==0?HalfLength:-HalfLength)-Ball.Position.X)),speed,.28+1.57*power):action=="loft"?4.5+2*power:0;
             Emit(p,shot?MotionKind.Shoot:action=="loft"?MotionKind.Loft:action=="through"?MotionKind.Through:MotionKind.Pass,shot?.48:.30,windup);
-            Launch(id,d*speed,lift);
+            Launch(id,d*speed,lift,blocksHandling:!Hands);
         }
         private void BeginRestart(RestartKind kind,int team,Vec2 spot)
         {
-            Phase=MatchPhase.Restart;Restart=kind;RestartTeam=team;RestartSpot=spot;phaseUntil=Time+.8;Owner=-1;Hands=false;offsideMask=0;directRestartTaker=-1;restrictedTaker=-1;restrictedTeam=-1;Buffer.Clear();
+            Phase=MatchPhase.Restart;Restart=kind;RestartTeam=team;RestartSpot=spot;phaseUntil=Time+.8;Owner=-1;Hands=false;offsideMask=0;directRestartTaker=-1;restrictedTaker=-1;restrictedTeam=-1;handsBlockedTeam=-1;Buffer.Clear();
             Ball=new BallState(spot,new Vec2(),Flight.Radius,0,0);
             if(kind==RestartKind.Kickoff)foreach(Athlete p in Players){p.Position=p.Home;p.Velocity=new Vec2();}
             RestartTaker=kind==RestartKind.Kickoff||kind==RestartKind.Penalty?team*11+10:kind==RestartKind.GoalKick?team*11:Closest(team);
