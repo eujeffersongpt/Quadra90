@@ -79,6 +79,7 @@ static class Program
         Check(buffer.Advance(41,6,6,true,false)==KickPhase.Cancelled,"expire");
         if(keeperCount!=96||strikeCount!=24||actionError>.0001)throw new Exception("action parity gate");
         Console.WriteLine($"ACTION_PARITY_PASS keeper={keeperCount} strikes={strikeCount} max_error={actionError:R} buffer_checks=14");
+        MatchChecks.Run();
         Console.WriteLine("UNITY_CORE_PARITY_PASS");
     }
 }
