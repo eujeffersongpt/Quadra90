@@ -1,0 +1,165 @@
+name: Quadra 90 - candidato Android 0.3.0
+on:
+  workflow_dispatch:
+  push:
+    branches: ['dev/quadra90-020']
+    paths:
+      - 'release/approve-030.txt'
+permissions:
+  contents: read
+concurrency:
+  group: quadra90-android-030-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Conferir aprovação explícita do candidato
+        run: |
+          set -euo pipefail
+          test -f release/approve-030.txt
+          grep -qx 'APPROVE_DEBUG_CANDIDATE_030' release/approve-030.txt
+      - name: Preparar fonte
+        run: |
+          set -euo pipefail
+          if [ ! -f godot/project.godot ]; then
+            unzip -q Quadra_90_0.1.5_Preparacao_Android.zip
+          fi
+          test -f godot/project.godot
+          test -f Validar_e_Exportar.py
+      - name: Materializar revisao visual 0.1.6
+        run: python3 visual_016.py
+      - name: Materializar transmissao 0.1.7
+        run: python3 visual_017.py
+      - name: Materializar etapa A
+        run: python3 research_020.py
+      - name: Materializar etapa B
+        run: python3 research_020b.py
+      - name: Materializar etapa C
+        run: python3 research_020c.py
+      - name: Materializar etapa D
+        run: python3 research_020d.py
+      - name: Materializar etapa E
+        run: python3 research_020e.py
+      - name: Materializar etapa F
+        run: python3 research_020f.py
+      - name: Materializar etapa G
+        run: python3 research_020g.py
+      - name: Materializar revisões de jogabilidade e estabilidade
+        run: |
+          set -euo pipefail
+          python3 research_021.py
+          python3 research_021b.py
+          python3 research_022.py
+          python3 research_022b.py
+          python3 research_022c.py
+          python3 research_023.py
+          python3 research_024_025.py
+          python3 research_026_028.py
+          python3 research_029_030.py
+          python3 research_030b.py
+      - name: Identificar candidato Android
+        run: python3 release_030.py
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Instalar ferramentas de linha de comando Android
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.1'
+      - name: Preparar SDK Android
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK"
+          command -v sdkmanager
+          sdkmanager --sdk_root="$SDK" --version
+          test -x "$SDK/build-tools/35.0.1/apksigner"
+          test -x "$SDK/platform-tools/adb"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+      - name: Motor e templates oficiais
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          BASE=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl --fail --location --retry 3 -o godot.zip "$BASE/Godot_v4.7.2-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+          curl --fail --location --retry 3 -o templates.tpz "$BASE/Godot_v4.7.2-stable_export_templates.tpz"
+          unzip -q templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          cp -a templates/. "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+          test -f "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_debug.apk"
+      - name: Configurar editor e chave de teste
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.config/godot/editor_settings-4.7.tres"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 9999 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+      - name: Validar antes da exportação
+        run: python3 Validar_e_Exportar.py --godot "$GODOT_BIN"
+      - name: Capturas reais sem APK
+        run: |
+          set -euo pipefail
+          if ! command -v xvfb-run >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y xvfb xauth libgl1-mesa-dri; fi
+          mkdir -p build/visual build/logs
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/visual_native_017.gd 2>&1 | tee build/logs/visual_020.log
+          if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/visual_020.log; then exit 1; fi
+          grep -q 'TOTAL 18/18' build/logs/visual_020.log
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/visual_017/"*.png build/visual/
+          test "$(find build/visual -name '*.png' | wc -l)" -eq 9
+      - name: Captura real de atleta articulado
+        run: |
+          set -euo pipefail
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/native_020c.gd 2>&1 | tee build/logs/avatar_020.log
+          if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/avatar_020.log; then exit 1; fi
+          grep -q 'TOTAL 6/6' build/logs/avatar_020.log
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/avatar_020/atleta.png" build/visual/
+      - name: Exportar candidato após aprovação nativa e gráfica
+        run: python3 Validar_e_Exportar.py --godot "$GODOT_BIN" --export-android
+      - name: Preservar capturas reais
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Quadra90-0.3.0-capturas-Godot
+          path: build/visual/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Conferir assinatura e integridade
+        run: |
+          set -euo pipefail
+          APK=build/Quadra90_0.3.0_debug.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$APK"
+          sha256sum "$APK" > build/Quadra90_0.3.0_debug.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" > build/logs/apk_badging.txt
+          grep -F "name='com.quadra90.prototype.test030'" build/logs/apk_badging.txt
+          grep -F "versionName='0.3.0'" build/logs/apk_badging.txt
+      - name: Disponibilizar APK de teste
+        uses: actions/upload-artifact@v5
+        with:
+          name: Quadra90-0.3.0-Android-debug
+          path: |
+            build/Quadra90_0.3.0_debug.apk
+            build/Quadra90_0.3.0_debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Logs de validacao
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Quadra90-0.3.0-Android-logs
+          path: |
+            build/logs/
+            build/validacao.json
+          if-no-files-found: warn
+          retention-days: 14
