@@ -53,7 +53,7 @@ func shot_profile(p: Dictionary,at: Vector2,aim: Vector2,power: float) -> Dictio
 	var height: float=lerpf(.28,1.85,smoothstep(.18,.92,charge))
 	var lift: float=clampf((height-RADIUS+.5*9.81*travel*travel)/maxf(.10,travel),.25,7.8)
 	# Very short, low-power kicks can roll rather than balloon upward.
-	if charge<.25 and distance<18.0: lift=0.0
+	lift*=smoothstep(.20,.54,charge)
 	var body_alignment: float=clampf(p.face.dot(d),-1.0,1.0)
 	var accuracy: float=clampf((1.0-body_alignment)*.05+(1.0-p.stamina)*.025,0.0,.15)
 	d=d.rotated(accuracy*signf(p.face.cross(d)))
