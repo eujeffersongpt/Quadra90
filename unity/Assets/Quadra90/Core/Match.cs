@@ -2,7 +2,7 @@ using System;
 namespace Quadra90.Core
 {
     public enum MatchPhase { Playing, Goal, Restart, Finished }
-    public enum RestartKind { Kickoff, ThrowIn, Corner, GoalKick }
+    public enum RestartKind { Kickoff, ThrowIn, Corner, GoalKick, IndirectFreeKick }
     public sealed class Athlete
     {
         public readonly int Id, Team;
@@ -13,7 +13,7 @@ namespace Quadra90.Core
         {Id=id;Team=id/11;Keeper=id%11==0;Home=Position=home;Facing=new Vec2(Team==0?1:-1,0);}
     }
     // Initial independent 11v11 simulation. Presentation never owns the ball.
-    // Not a complete port of match_model.gd: offside, fouls and aerial actions remain open.
+    // Not a complete port of match_model.gd: advanced offside involvement, fouls and aerial actions remain open.
     public sealed class Match
     {
         public const double HalfLength=52.5, HalfWidth=34, GoalHalfWidth=3.66, GoalHeight=2.44;
@@ -33,24 +33,30 @@ namespace Quadra90.Core
         public Vec2 RestartSpot{get;private set;}
         private double nextTouch,lockedUntil,phaseUntil;
         private int locked=-1;
+        private uint offsideMask;
+        private int directRestartTaker=-1;
+        public bool IsOffsideCandidate(int id)=>id>=0&&id<22&&(offsideMask&(1u<<id))!=0;
         public Match(){Reset();}
         public void Reset()
         {
             Vec2[] formation={new Vec2(-48,0),new Vec2(-32,-23),new Vec2(-34,-8),new Vec2(-34,8),new Vec2(-32,23),new Vec2(-13,-20),new Vec2(-16,0),new Vec2(-13,20),new Vec2(4,-19),new Vec2(4,19),new Vec2(-.6,0)};
             for(int id=0;id<22;id++){Vec2 p=formation[id%11]*(id<11?1:-1);Players[id]=new Athlete(id,p);}
-            Score[0]=Score[1]=0;TickNumber=0;Phase=MatchPhase.Playing;User=10;locked=-1;lockedUntil=0;Buffer.Clear();Possess(10);
+            Score[0]=Score[1]=0;TickNumber=0;Phase=MatchPhase.Playing;User=10;locked=-1;lockedUntil=0;offsideMask=0;directRestartTaker=-1;Buffer.Clear();Possess(10);
         }
         public static Vec2 ClampField(Vec2 p)=>new Vec2(PlayMath.Clamp(p.X,-HalfLength+.3,HalfLength-.3),PlayMath.Clamp(p.Y,-HalfWidth+.3,HalfWidth-.3));
         public void Possess(int id,bool hands=false)
         {
             if(id<0||id>=22||hands&&!Players[id].Keeper)throw new ArgumentException("Invalid possession");
-            Owner=id;LastTouch=id;Hands=hands;nextTouch=Time;
+            Owner=id;LastTouch=id;Hands=hands;nextTouch=Time;offsideMask=0;
+            if(directRestartTaker!=id)directRestartTaker=-1;
             Athlete p=Players[id];
             Ball=new BallState(p.Position+p.Facing*.48,new Vec2(),hands?.95:Flight.Radius,0,0);
         }
-        public void Launch(int id,Vec2 velocity,double lift,double spin=0)
+        public void Launch(int id,Vec2 velocity,double lift,double spin=0,bool deliberate=true)
         {
             if(id<0||id>=22||Owner!=id)throw new InvalidOperationException("Launch requires possession");
+            offsideMask=deliberate&&id!=directRestartTaker?Rules.OffsideSnapshot(Players,id,Ball.Position):0;
+            directRestartTaker=-1;
             Owner=-1;Hands=false;LastTouch=id;locked=id;lockedUntil=Time+.18;
             Ball.Velocity=velocity;Ball.Vertical=lift;Ball.Spin=spin;
         }
@@ -106,7 +112,7 @@ namespace Quadra90.Core
             {
                 Athlete p=Players[Owner];Vec2 anchor=p.Position+p.Facing*.48;
                 if(Hands){Ball.Position=anchor;Ball.Height=.95;Ball.Velocity=new Vec2();}
-                else if((Ball.Position-p.Position).Length>1.5){Launch(Owner,Ball.Velocity,0);}
+                else if((Ball.Position-p.Position).Length>1.5){Launch(Owner,Ball.Velocity,0,deliberate:false);}
                 else
                 {
                     if(Time>=nextTouch||(Ball.Position-anchor).Length>.47)
@@ -131,15 +137,26 @@ namespace Quadra90.Core
                 for(int i=0;i<22;i++)
                 {
                     Athlete p=Players[i];if(Time<p.Ready||i==locked&&Time<lockedUntil)continue;
-                    bool canHandle=p.Keeper&&Math.Abs(p.Position.X)>36&&Math.Abs(p.Position.Y)<20.16;
+                    bool canHandle=p.Keeper&&Rules.InOwnPenaltyArea(p.Team,Ball.Position);
                     double t=Flight.Contact(before.Position,Ball.Position,before.Height,Ball.Height,p.Position,canHandle?1.0:.56,canHandle?2.3:.91);
                     if(t<first){first=t;best=i;}
+                }
+                double boundary=Rules.FirstExit(before.Position,Ball.Position);
+                if(boundary<=first&&!double.IsPositiveInfinity(boundary))
+                {
+                    // Resolve the first whole-ball crossing before any later player contact.
+                    Ball.Position=before.Position+(Ball.Position-before.Position)*boundary;
+                    Ball.Height=before.Height+(Ball.Height-before.Height)*boundary;
+                    CheckLines(force:true);
+                    return;
                 }
                 if(best>=0)
                 {
                     Ball.Position=before.Position+(Ball.Position-before.Position)*first;
                     Ball.Height=before.Height+(Ball.Height-before.Height)*first;
-                    Athlete p=Players[best];bool handle=p.Keeper&&Math.Abs(p.Position.X)>36&&Math.Abs(p.Position.Y)<20.16;
+                    Athlete p=Players[best];
+                    if(IsOffsideCandidate(best)){BeginRestart(RestartKind.IndirectFreeKick,1-p.Team,ClampField(Ball.Position));return;}
+                    bool handle=p.Keeper&&Rules.InOwnPenaltyArea(p.Team,Ball.Position);
                     if(handle)
                     {
                         KeeperResult r=ActionMath.KeeperContact(Ball.Velocity,p.Velocity,Ball.Height,Math.Abs(Ball.Position.Y-p.Position.Y));
@@ -170,7 +187,7 @@ namespace Quadra90.Core
         }
         private void BeginRestart(RestartKind kind,int team,Vec2 spot)
         {
-            Phase=MatchPhase.Restart;Restart=kind;RestartTeam=team;RestartSpot=spot;phaseUntil=Time+.8;Owner=-1;Hands=false;Buffer.Clear();
+            Phase=MatchPhase.Restart;Restart=kind;RestartTeam=team;RestartSpot=spot;phaseUntil=Time+.8;Owner=-1;Hands=false;offsideMask=0;directRestartTaker=-1;Buffer.Clear();
             Ball=new BallState(spot,new Vec2(),Flight.Radius,0,0);
         }
         private void ExecuteRestart()
@@ -179,10 +196,11 @@ namespace Quadra90.Core
             if(Restart==RestartKind.Kickoff)foreach(Athlete p in Players){p.Position=p.Home;p.Velocity=new Vec2();}
             Players[id].Position=ClampField(RestartSpot-Players[id].Facing*.48);Players[id].Velocity=new Vec2();
             Phase=MatchPhase.Playing;Possess(id);
+            if(Restart==RestartKind.ThrowIn||Restart==RestartKind.GoalKick||Restart==RestartKind.Corner)directRestartTaker=id;
         }
-        private void CheckLines()
+        private void CheckLines(bool force=false)
         {
-            if(Math.Abs(Ball.Position.X)>HalfLength+Flight.Radius)
+            if(Math.Abs(Ball.Position.X)>HalfLength+Flight.Radius||(force&&Math.Abs(Ball.Position.X)>=HalfLength+Flight.Radius-1e-8))
             {
                 int attack=Ball.Position.X>0?0:1;
                 if(Math.Abs(Ball.Position.Y)<GoalHalfWidth-Flight.Radius&&Ball.Height<GoalHeight-Flight.Radius)
@@ -193,7 +211,7 @@ namespace Quadra90.Core
                 bool corner=lastTeam!=attack;
                 BeginRestart(corner?RestartKind.Corner:RestartKind.GoalKick,corner?attack:1-attack,new Vec2(Math.Sign(Ball.Position.X)*(corner?HalfLength-.3:47),corner?Math.Sign(Ball.Position.Y)*(HalfWidth-.3):0));
             }
-            else if(Math.Abs(Ball.Position.Y)>HalfWidth+Flight.Radius)
+            else if(Math.Abs(Ball.Position.Y)>HalfWidth+Flight.Radius||(force&&Math.Abs(Ball.Position.Y)>=HalfWidth+Flight.Radius-1e-8))
                 BeginRestart(RestartKind.ThrowIn,LastTouch<0?0:1-Players[LastTouch].Team,new Vec2(PlayMath.Clamp(Ball.Position.X,-52,52),Math.Sign(Ball.Position.Y)*(HalfWidth-.3)));
         }
     }

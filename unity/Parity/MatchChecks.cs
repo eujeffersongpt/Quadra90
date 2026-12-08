@@ -34,6 +34,7 @@ static class MatchChecks
         for(int i=0;i<10;i++)line.Tick(new Vec2());
         Check(line.Phase==MatchPhase.Restart&&line.Restart==RestartKind.ThrowIn&&line.RestartTeam==1,"throw in");
         Check(ticks==21600&&accepted>4&&playing>1000,"stress coverage");
+        RulesChecks.Run();
         Console.WriteLine($"MATCH_U03_PASS ticks={ticks} accepted={accepted} active={playing} stoppage={restarts}");
     }
 }
