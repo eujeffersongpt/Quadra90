@@ -13,7 +13,7 @@ permissions:
 jobs:
   body:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - name: Fetch CC0 source pinned revision
@@ -177,7 +177,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: Quadra90-032-anatomy
+          name: Quadra90-040-validation
           path: |
             build/body/athlete.glb
             build/body/athlete.json
@@ -202,3 +202,107 @@ jobs:
             build/logs/
             build/validacao.json
           if-no-files-found: error
+      - name: 0.4.0 — Identify isolated Android debug candidate
+        run: python3 tools/candidate_040/release_040.py
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Instalar ferramentas de linha de comando Android
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.1'
+      - name: Preparar SDK Android
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK"
+          command -v sdkmanager
+          sdkmanager --sdk_root="$SDK" --version
+          test -x "$SDK/build-tools/35.0.1/apksigner"
+          test -x "$SDK/platform-tools/adb"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+      - name: Official Android export templates
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          BASE=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+          curl --fail --location --retry 3 -o templates.tpz "$BASE/Godot_v4.7.2-stable_export_templates.tpz"
+          unzip -q templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          cp -a templates/. "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+          test -f "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_debug.apk"
+      - name: Configurar editor e chave de teste
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.config/godot/editor_settings-4.7.tres"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 9999 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+      - name: Prepare real menu coordinates for Android automation
+        run: |
+          set -euo pipefail
+          mkdir -p build/logs build/visual
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/motion_030d.gd 2>&1 | tee build/logs/motion_030d.log
+          grep -q 'TOTAL 1/1' build/logs/motion_030d.log
+          grep -q 'QA_TAP ' build/logs/motion_030d.log
+          if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/motion_030d.log; then exit 1; fi
+      - name: Export Android only after all preceding gates pass
+        run: python3 Validar_e_Exportar.py --godot "$GODOT_BIN" --export-android
+      - name: Conferir assinatura e integridade
+        run: |
+          set -euo pipefail
+          APK=build/Quadra90_0.4.0_debug.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$APK"
+          sha256sum "$APK" > build/Quadra90_0.4.0_debug.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" > build/logs/apk_badging.txt
+          grep -F "name='com.quadra90.prototype.test040'" build/logs/apk_badging.txt
+          grep -F "versionName='0.4.0'" build/logs/apk_badging.txt
+      - name: Liberar espaço do runner descartável antes da emulação
+        run: |
+          set -euo pipefail
+          df -h
+          # Only unused preinstalled toolchains, never source, APK or SDK.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk
+          rm -rf "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP/templates.tpz" "$RUNNER_TEMP/templates" "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          df -h | tee build/logs/android-disk-preflight.txt
+      - name: Emular o mesmo APK Android API 35
+        timeout-minutes: 15
+        run: bash tools/android_smoke_040.sh
+      - name: Preservar evidência do emulador
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Quadra90-0.4.0-emulador
+          path: |
+            build/visual/android-*.png
+            build/logs/android-*.txt
+            build/logs/emulator.txt
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Disponibilizar APK de teste
+        uses: actions/upload-artifact@v5
+        with:
+          name: Quadra90-0.4.0-Android-debug
+          path: |
+            build/Quadra90_0.4.0_debug.apk
+            build/Quadra90_0.4.0_debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Logs de validacao
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Quadra90-0.4.0-Android-logs
+          path: |
+            build/logs/
+            build/validacao.json
+          if-no-files-found: warn
+          retention-days: 14
+
