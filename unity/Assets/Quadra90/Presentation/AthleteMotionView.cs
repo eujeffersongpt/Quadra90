@@ -15,7 +15,7 @@ namespace Quadra90.Presentation
         private AnimationMixerPlayable mixer;
         private AnimationClipPlayable[] playables;
         private AnimationClip[] clips;
-        private int active,previous;
+        private int active,previous,locomotion;
         private SkinnedMeshRenderer[] skins;
         private Mesh[][] lodMeshes;
         private int lod;
@@ -74,7 +74,8 @@ namespace Quadra90.Presentation
         {
             if(!graph.IsValid())return;
             filtered=Mathf.Lerp(filtered,(float)athlete.Velocity.Length,1-Mathf.Exp(-Mathf.Max(0,dt)*12));
-            int next=filtered<.24f?0:filtered<2.1f?1:filtered<5.2f?2:3;
+            locomotion=MotionTiming.LocomotionClip(filtered,locomotion);
+            int next=locomotion;
             bool shooting=model.Buffer.Pending&&model.Buffer.Action=="shoot"&&model.Buffer.Athlete==athlete.Id&&model.Buffer.ContactAt>=0;
             double time=model.Time;
             MotionCue cue=athlete.Motion;
@@ -94,7 +95,13 @@ namespace Quadra90.Presentation
                 anticipating=true;next=kick;
             }
             else {anticipating=false;kick=-1;kickAt=-1;}
-            if(next!=active){previous=active;active=next;blend=0;playables[active].SetTime(0);}
+            if(next!=active)
+            {
+                double start=active>=1&&active<=3&&next>=1&&next<=3
+                    ?MotionTiming.TransferGaitPhase(playables[active].GetTime(),clips[active].length,clips[next].length)
+                    :0;
+                previous=active;active=next;blend=0;playables[active].SetTime(start);
+            }
             blend=Mathf.Min(1,blend+Mathf.Max(0,dt)*12);
             for(int i=0;i<clips.Length;i++)mixer.SetInputWeight(i,i==active?(previous==active?1:blend):i==previous?1-blend:0);
             if(active>=5)
@@ -103,17 +110,19 @@ namespace Quadra90.Presentation
                 double t=MotionTiming.KickPhase(time,kickAt,clips[active].length);
                 playables[active].SetTime(PlayMath.Clamp(t,0,clips[active].length));
             }
-            else
-            {
-                double speed=active==0?1:active==1?Math.Max(.55,filtered/1.6):active==2?Math.Max(.65,filtered/3.8):Math.Max(.65,filtered/6.7);
-                playables[active].SetTime((playables[active].GetTime()+dt*speed)%Math.Max(.01,clips[active].length));
-            }
+            else AdvanceGait(active,dt);
+            if(blend<1&&previous!=active&&previous<=3)AdvanceGait(previous,dt);
             graph.Evaluate(0);
             if(experimentalFootContact&&confirmed&&time>=cue.Contact&&time-cue.Contact<=.085)
             {
                 double weight=1-PlayMath.Smooth(.018,.085,time-cue.Contact);
                 contact.Correct(BroadcastCameraView.World(cue.Point),weight);
             }
+        }
+        private void AdvanceGait(int clip,float dt)
+        {
+            double speed=clip==0?1:clip==1?Math.Max(.55,filtered/1.6):clip==2?Math.Max(.65,filtered/3.8):Math.Max(.65,filtered/6.7);
+            playables[clip].SetTime((playables[clip].GetTime()+Math.Max(0,dt)*speed)%Math.Max(.01,clips[clip].length));
         }
         private void OnDestroy(){if(graph.IsValid())graph.Destroy();}
     }

@@ -38,6 +38,16 @@ static class MotionChecks
         Check(MotionTiming.KickPhase(.8,1,.78)==0&&MotionTiming.KickPhase(2,1,.78)==.78,"phase bounds");
         for(int j=0;j<22;j++)for(int k=0;k<4;k++)Check(MotionTiming.ShotClip(j,k)>=5&&MotionTiming.ShotClip(j,k)<=8,"variant bounds");
         m.Reset();Check(m.Players[10].Motion.Kind==MotionKind.None,"reset clears cues");
+        Check(MotionTiming.LocomotionClip(0,3)==0,"full stop exits sprint");
+        Check(MotionTiming.LocomotionClip(0.24,0)==0&&MotionTiming.LocomotionClip(0.24,1)==1,"idle band retains prior state");
+        Check(MotionTiming.LocomotionClip(2.1,1)==1&&MotionTiming.LocomotionClip(2.1,2)==2,"walk jog band retains prior state");
+        Check(MotionTiming.LocomotionClip(5.2,2)==2&&MotionTiming.LocomotionClip(5.2,3)==3,"jog sprint band retains prior state");
+        Check(MotionTiming.LocomotionClip(7,0)==3,"fast transition does not get stuck in intermediate clips");
+        Check(MotionTiming.LocomotionClip(1.2,3)==1,"braking selects walk");
+        int gait=2;for(int i=0;i<100;i++)gait=MotionTiming.LocomotionClip(i%2==0?5.15:5.25,gait);
+        Check(gait==2,"repeated oscillation does not restart sprint");
+        Check(Math.Abs(MotionTiming.TransferGaitPhase(1.25,1,.8)-.2)<1e-9,"gait phase maps between loop lengths");
+        Check(MotionTiming.TransferGaitPhase(1,0,.8)==0,"invalid cycle falls back to first frame");
         Console.WriteLine($"MOTION_U05C_PASS cases={cases}");
     }
 }
