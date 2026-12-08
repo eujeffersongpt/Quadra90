@@ -45,6 +45,7 @@ namespace Quadra90.Editor
             var game=new GameObject("Quadra90 Diagnostic Match").AddComponent<MatchPrototypeView>();
             game.Configure(view,materials);
             ConfigureAthleteLibrary(game);
+            game.gameObject.AddComponent<MobileMatchInput>().Bind(game);
             EditorUtility.SetDirty(game);
             if(!EditorSceneManager.SaveScene(scene,ScenePath))throw new IOException("Failed to save diagnostic scene");
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
