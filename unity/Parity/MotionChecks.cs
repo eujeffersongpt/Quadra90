@@ -14,7 +14,13 @@ static class MotionChecks
         for(int i=0;i<15&&m.Buffer.Pending;i++)m.Tick(new Vec2());
         var cue=m.Players[10].Motion;
         Check(cue.Kind==MotionKind.Shoot&&cue.Sequence>0,"confirmed shot event");
-        Check(cue.Contact>=cue.Started&&cue.Until>cue.Contact&&m.LastTouch==10,"event timeline");
+        Check(cue.Contact>=cue.Started&&cue.Until>cue.Contact&&Math.Abs(cue.Contact-m.Time)<1e-9,"event timeline");
+        Console.WriteLine($"MOTION_CONTESTED_RELEASE athlete=10 last_touch={m.LastTouch} owner={m.Owner} contact={cue.Contact:R}");
+        var clear=new Match();
+        for(int i=0;i<22;i++)if(i!=10)clear.Players[i].Position=new Vec2(i<11?-25:25,i<11?-25:25);
+        Check(clear.Stage("shoot",new Vec2(1,0),.6),"uncontested stage");
+        for(int i=0;i<20&&clear.Buffer.Pending;i++)clear.Tick(new Vec2());
+        Check(clear.Players[10].Motion.Kind==MotionKind.Shoot&&clear.LastTouch==10&&clear.Owner==-1,"uncontested actual release");
         Check(Math.Abs(cue.Point.Y-Flight.Radius)<1e-9,"actual release height");
         var cancel=new Match();
         cancel.Stage("shoot",new Vec2(1,0),.6);cancel.Tick(new Vec2());cancel.Possess(16);cancel.Tick(new Vec2());
