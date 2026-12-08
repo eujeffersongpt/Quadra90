@@ -4,6 +4,7 @@ on:
     branches: ['dev/quadra90-020']
     paths:
       - 'research_020.py'
+      - 'research_020b.py'
       - '.github/workflows/lab-020.yml'
   workflow_dispatch:
 permissions:
@@ -21,6 +22,7 @@ jobs:
           python3 visual_016.py
           python3 visual_017.py
           python3 research_020.py
+          python3 research_020b.py
       - name: Motor Godot
         run: |
           set -euo pipefail
