@@ -1,0 +1,2 @@
+# 0.3.3 E — temporary support-pose transfer
+Bridge existing procedural support rig into the visible anatomical rig for 11 action kinds. Eight major limb segments, blended by action phase; preserves bone lengths and simulation authority. No new captured football clips or guaranteed ball contact. This is an interim approach for pass, receive, tackle, slide, keeper save/collect/dive/throw, feint and pullback. Validate all action kinds, return to locomotion, and retain all shot and native regression checks. Dedicated motion capture and spatial contact correction remain open.

@@ -114,3 +114,51 @@ func sync_motion(speed: float,dt: float,p: Dictionary,now: float,has_ball: bool=
 	var nominal: float={"idle":1.0,"walk":1.55,"jog":3.9,"sprint":6.5}.get(current_clip,1.0)
 	player.speed_scale=1.0 if current_clip=="idle" else clampf(speed_filtered/nominal,.65,1.45)
 	player.advance(maxf(dt,0.0))
+
+# Interim procedural contact-pose bridge. Uses the already validated support
+# rig, not additional mocap. The final animation system still needs foot IK.
+const BRIDGE={
+	"upperleg01.L":["leg_l","shin_l","lowerleg01.L"],
+	"lowerleg01.L":["shin_l","foot_l","foot.L"],
+	"upperleg01.R":["leg_r","shin_r","lowerleg01.R"],
+	"lowerleg01.R":["shin_r","foot_r","foot.R"],
+	"upperarm01.L":["arm_l","forearm_l","lowerarm01.L"],
+	"lowerarm01.L":["forearm_l","","wrist.L"],
+	"upperarm01.R":["arm_r","forearm_r","lowerarm01.R"],
+	"lowerarm01.R":["forearm_r","","wrist.R"]
+}
+const BRIDGE_ACTIONS=["windup_pass","pass","receive","tackle","slide","save","collect","dive","throw","feint","pullback"]
+var support_joints: int=0
+var support_blend: float=0.0
+
+func sync_support(support: Skeleton3D,p: Dictionary,now: float) -> void:
+	support_joints=0
+	support_blend=0.0
+	if not active or support==null or action_kind not in BRIDGE_ACTIONS:return
+	var duration: float=maxf(.001,float(p.get("pose_until",now))-float(p.get("pose_started",now)))
+	var progress: float=clampf((now-float(p.get("pose_started",now)))/duration,0.0,1.0)
+	support_blend=sin(PI*progress)
+	if support_blend<.001:return
+	var align: Basis=rig.global_transform.basis.inverse()*support.global_transform.basis
+	for t in range(rig.get_bone_count()):
+		var bone: String=rig.get_bone_name(t)
+		if not BRIDGE.has(bone):continue
+		var pair: Array=BRIDGE[bone]
+		var s: int=support.find_bone(pair[0])
+		var e: int=rig.find_bone(pair[2])
+		if s<0 or e<0:continue
+		var source_dir: Vector3
+		if pair[1]=="":
+			source_dir=support.get_bone_global_pose(s).basis*Vector3.DOWN
+		else:
+			var other: int=support.find_bone(pair[1])
+			if other<0:continue
+			source_dir=support.get_bone_global_pose(other).origin-support.get_bone_global_pose(s).origin
+		var desired_dir: Vector3=(align*source_dir).normalized()
+		var rest_dir: Vector3=(rig.get_bone_global_rest(e).origin-rig.get_bone_global_rest(t).origin).normalized()
+		if desired_dir.length_squared()<.5 or rest_dir.length_squared()<.5:continue
+		var desired: Basis=Basis(Quaternion(rest_dir,desired_dir))*rig.get_bone_global_rest(t).basis
+		var pose: Transform3D=rig.get_bone_global_pose(t)
+		var q: Quaternion=pose.basis.orthonormalized().get_rotation_quaternion().slerp(desired.orthonormalized().get_rotation_quaternion(),support_blend)
+		rig.set_bone_global_pose(t,Transform3D(Basis(q),pose.origin))
+		support_joints+=1

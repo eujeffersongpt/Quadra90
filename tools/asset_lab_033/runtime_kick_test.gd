@@ -74,6 +74,31 @@ func run() -> void:
 	ok=ok and windup_ok and release_ok and cancel_ok
 	print("KICK_TIMELINE windup=",windup_ok," release=",release_ok," cancel=",cancel_ok)
 	game.start_scene(3)
+	var bridge_ok: bool=true
+	var bridge_cases: int=0
+	var bridge_max_error: float=0.0
+	for kind in ["windup_pass","pass","receive","tackle","slide","save","collect","dive","throw","feint","pullback"]:
+		id=m.user
+		var p: Dictionary=m.players[id]
+		m.pose(p,kind,.4)
+		m.time+=.2
+		view.sync(m,Model.STEP)
+		a=view.parts[id].athlete032
+		bridge_ok=bridge_ok and a.support_joints==8 and a.support_blend>.9
+		for t in range(a.rig.get_bone_count()):
+			var parent: int=a.rig.get_bone_parent(t)
+			if parent<0:continue
+			var actual: float=a.rig.get_bone_global_pose(t).origin.distance_to(a.rig.get_bone_global_pose(parent).origin)
+			var expected: float=a.rig.get_bone_rest(t).origin.length()
+			bridge_max_error=maxf(bridge_max_error,absf(actual-expected))
+		bridge_cases+=1
+		m.time+=.3
+		view.sync(m,Model.STEP)
+		bridge_ok=bridge_ok and a.support_joints==0
+	bridge_ok=bridge_ok and bridge_max_error<.002
+	ok=ok and bridge_ok
+	print("SUPPORT_BRIDGE cases=",bridge_cases," ok=",bridge_ok," length_error=",bridge_max_error)
+	game.start_scene(3)
 	DirAccess.make_dir_recursive_absolute("user://runtime_032")
 	for i in range(360):
 		m.intent=Vector2.RIGHT if i<100 else (Vector2.DOWN if i<210 else (Vector2.LEFT if i<300 else Vector2.ZERO))
