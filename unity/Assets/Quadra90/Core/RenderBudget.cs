@@ -29,20 +29,23 @@ namespace Quadra90.Core
         public int Tier{get;private set;}=1;
         public bool Automatic{get;private set;}=true;
         private double elapsed,sum,stable;
-        private int samples;
+        private int samples, slowFrames;
         public void Set(int tier,bool automatic){Tier=Math.Max(0,Math.Min(2,tier));Automatic=automatic;ResetWindow();}
-        public void ResetWindow(){elapsed=0;sum=0;samples=0;stable=0;}
+        public void ResetWindow(){elapsed=0;sum=0;samples=0;slowFrames=0;stable=0;}
         public bool Sample(double dt)
         {
             if(!Automatic||dt<=0||double.IsNaN(dt)||double.IsInfinity(dt))return false;
             // Ignore a background/resume stall; do not interpret as GPU budget.
             if(dt>.25){ResetWindow();return false;}
             elapsed+=dt;sum+=dt;samples++;
+            if(dt>1.0/30)slowFrames++;
             if(elapsed<2)return false;
             double mean=sum/Math.Max(1,samples);
             double window=elapsed;
-            elapsed=0;sum=0;samples=0;
-            if(mean>1.0/46){stable=0;if(Tier>0){Tier--;return true;}return false;}
+            // Repeated long frames can make controls feel uneven even at a good mean FPS.
+            bool uneven=slowFrames*10>=samples;
+            elapsed=0;sum=0;samples=0;slowFrames=0;
+            if(mean>1.0/46||uneven){stable=0;if(Tier>0){Tier--;return true;}return false;}
             if(mean<1.0/57){stable+=window;if(stable>=8&&Tier<2){Tier++;stable=0;return true;}}
             else stable=0;
             return false;

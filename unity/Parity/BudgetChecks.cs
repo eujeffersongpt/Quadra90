@@ -27,6 +27,17 @@ static class BudgetChecks
         Check(q.Tier==2,"manual override");
         q.Set(1,true);q.Sample(10);
         Check(q.Tier==1,"resume stall ignored");
+        q.Set(2,true);
+        for(int i=0;i<120;i++)q.Sample(i%8==0?.045:.012);
+        Check(q.Tier==1,"repeated long frames despite good average");
+        q.Set(2,true);
+        for(int i=0;i<180;i++)q.Sample(i==10?.045:1.0/60);
+        Check(q.Tier==2,"isolated long frame does not downshift");
+        q.Set(2,true);
+        for(int i=0;i<40;i++)q.Sample(.045);
+        q.Sample(1);
+        for(int i=0;i<150;i++)q.Sample(1.0/60);
+        Check(q.Tier==2,"resume clears long frame history");
         Console.WriteLine($"BUDGET_U08A_PASS cases={cases}");
     }
 }
