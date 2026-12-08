@@ -11,7 +11,7 @@ permissions:
 jobs:
   kick-source:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - name: Resolve and record exact public dataset revision
@@ -36,6 +36,36 @@ jobs:
           "$RUNNER_TEMP/q90-motion-env/bin/pip" install --disable-pip-version-check numpy==2.2.6
           "$RUNNER_TEMP/q90-motion-env/bin/python" tools/asset_lab_033/audit_kicks.py build/football | tee build/football/audit.log
           grep -q FOOTBALL_SOURCE_AUDIT_PASS build/football/audit.log
+      - name: Build directional kick candidates from recorded motion
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/q90-motion-env/bin/python" tools/asset_lab_033/directions.py build/football | tee build/football/directions.log
+          grep -q FOOTBALL_DIRECTIONS_PASS build/football/directions.log
+      - name: Build pinned CC0 anatomical model
+        run: |
+          set -euo pipefail
+          mkdir -p build/football/body
+          BASE=https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data
+          curl -fsSL --retry 2 -o build/football/body/base.obj "$BASE/3dobjs/base.obj"
+          curl -fsSL --retry 2 -o build/football/body/default.mhskel "$BASE/rigs/default.mhskel"
+          curl -fsSL --retry 2 -o build/football/body/default_weights.mhw "$BASE/rigs/default_weights.mhw"
+          python3 tools/asset_lab_032/build_body.py build/football/body build/football/athlete.glb
+      - name: Render and validate anatomical kick candidates
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 --max-time 180 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p build/football/project build/football/poses
+          printf 'config_version=5\n[application]\nconfig/name="Quadra90 Kick Lab"\n' > build/football/project/project.godot
+          cp tools/asset_lab_033/retarget_kicks.gd build/football/project/
+          if ! command -v xvfb-run >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y xvfb xauth libgl1-mesa-dri; fi
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --path build/football/project --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://retarget_kicks.gd -- "$GITHUB_WORKSPACE/build/football/athlete.glb" "$GITHUB_WORKSPACE/build/football/directions.json" "$GITHUB_WORKSPACE/build/football/poses" 2>&1 | tee build/football/retarget.log
+          grep -q KICK_RETARGET_PASS build/football/retarget.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:' build/football/retarget.log; then exit 1; fi
+          test "$(find build/football/poses -name '*.png' | wc -l)" -eq 12
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -45,4 +75,7 @@ jobs:
             build/football/LICENSE.md
             build/football/inventory.json
             build/football/audit.log
+            build/football/directions.log
+            build/football/retarget.log
+            build/football/poses/*.png
           if-no-files-found: warn

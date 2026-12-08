@@ -81,9 +81,10 @@ def measure(path):
         peak=int(np.argmax(smooth))
         out[side]={"joint":nodes[i]["name"],"peak_frame":peak+1,"peak_s":round((peak+1)*dt,4),"peak_body_heights_per_s":round(float(smooth[peak]),4)}
     return {"file":path.name,"sha256":hashlib.sha256(path.read_bytes()).hexdigest(),"frames":len(frames),"fps":round(1/dt,3),"duration_s":round((len(frames)-1)*dt,3),"joints":len(nodes),"joint_names":[n["name"] for n in nodes],"candidate_swing_peaks":out,"limitation":"Not verified contact; no ball track in BVH; inspect motion and calibrate before action integration."}
-root=Path(sys.argv[1]);files=sorted(root.glob("*.bvh"));assert len(files)==4
-reports=[measure(p) for p in files]
-assert all(r["candidate_swing_peaks"]["l"]["peak_body_heights_per_s"]>0 and r["candidate_swing_peaks"]["r"]["peak_body_heights_per_s"]>0 for r in reports)
-(root/"inventory.json").write_text(json.dumps(reports,indent=2))
-for r in reports: print("FOOTBALL_CLIP",r["file"],r["frames"],r["candidate_swing_peaks"])
-print("FOOTBALL_SOURCE_AUDIT_PASS",len(reports))
+if __name__=="__main__":
+    root=Path(sys.argv[1]);files=sorted(root.glob("*.bvh"));assert len(files)==4
+    reports=[measure(p) for p in files]
+    assert all(r["candidate_swing_peaks"]["l"]["peak_body_heights_per_s"]>0 and r["candidate_swing_peaks"]["r"]["peak_body_heights_per_s"]>0 for r in reports)
+    (root/"inventory.json").write_text(json.dumps(reports,indent=2))
+    for r in reports: print("FOOTBALL_CLIP",r["file"],r["frames"],r["candidate_swing_peaks"])
+    print("FOOTBALL_SOURCE_AUDIT_PASS",len(reports))
