@@ -45,6 +45,13 @@ namespace Quadra90.Editor
             var game=new GameObject("Quadra90 Diagnostic Match").AddComponent<MatchPrototypeView>();
             game.Configure(view,materials);
             ConfigureAthleteLibrary(game);
+            var crowd=new Material[]{
+                MaterialAsset("CrowdA",new Color(.15f,.32f,.21f),shader),MaterialAsset("CrowdB",new Color(.13f,.24f,.48f),shader),
+                MaterialAsset("CrowdC",new Color(.72f,.71f,.62f),shader),MaterialAsset("CrowdD",new Color(.46f,.16f,.19f),shader),
+                MaterialAsset("CrowdE",new Color(.18f,.20f,.23f),shader)
+            };
+            foreach(var mat in crowd){mat.enableInstancing=true;EditorUtility.SetDirty(mat);}
+            game.ConfigureStadium(MaterialAsset("Concrete",new Color(.32f,.35f,.38f),shader),crowd);
             game.gameObject.AddComponent<MobileMatchInput>().Bind(game);
             EditorUtility.SetDirty(game);
             if(!EditorSceneManager.SaveScene(scene,ScenePath))throw new IOException("Failed to save diagnostic scene");

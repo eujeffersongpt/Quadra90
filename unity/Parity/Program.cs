@@ -83,6 +83,7 @@ static class Program
         CameraChecks.Run(d.RootElement.GetProperty("cameras"));
         PresentationChecks.Run();
         TouchChecks.Run();
+        StadiumChecks.Run();
         Console.WriteLine("UNITY_CORE_PARITY_PASS");
     }
 }

@@ -13,6 +13,10 @@ namespace Quadra90.Presentation
     {
         [SerializeField] private BroadcastCameraView broadcast;
         [SerializeField] private GameObject athletePrefab;
+        [SerializeField] private Material standMaterial;
+        [SerializeField] private Material[] crowdMaterials;
+        private StadiumView stadium;
+        public void ConfigureStadium(Material concrete,Material[] crowd){standMaterial=concrete;crowdMaterials=crowd;}
         [SerializeField] private AnimationClip[] athleteClips;
         private readonly AthleteMotionView[] motion=new AthleteMotionView[22];
         public void ConfigureAthletes(GameObject prefab,AnimationClip[] clips){athletePrefab=prefab;athleteClips=clips;}
@@ -44,6 +48,7 @@ namespace Quadra90.Presentation
             {Debug.LogError("Q90_SCENE_UNCONFIGURED");enabled=false;return;}
             Application.targetFrameRate=60;
             BuildPitch();
+            if(standMaterial!=null&&crowdMaterials!=null&&crowdMaterials.Length==5){stadium=gameObject.AddComponent<StadiumView>();stadium.Build(standMaterial,crowdMaterials);}
             for(int i=0;i<22;i++)
             {
                 var p=match.Players[i];

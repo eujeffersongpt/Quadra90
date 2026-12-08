@@ -1,0 +1,2 @@
+# U0.7 A — fictional stadium bowl
+Original four-sided, 12-row deterministic layout, aisle spacing, no spectators inside runoff. Four combined stands and crowd silhouette batches of <=1023 matrices via instancing, no individual spectator GameObjects, three density tiers. Pure C# geometry/population checks; Unity-side renderer still requires licensed editor import and validation. Static silhouettes are not final crowd art, no animation/audio, no claim of commercial fidelity or device FPS.
