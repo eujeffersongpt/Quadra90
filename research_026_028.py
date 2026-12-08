@@ -25,7 +25,7 @@ changes['avatar_020.gd']=s
 s=read('match_model.gd')
 # A player recovering from a previous action cannot promise an intercept
 # before that recovery ends. Do not modify the shared flight trajectory.
-s=swap(s,'if sample.h<=.91 and arrival_cost(p,sample.p)<=sample.eta:','if sample.h<=.91 and maxf(0.0,p.ready-time)+arrival_cost(p,sample.p)<=sample.eta:')
+s=swap(s,'if sample.h<=.91 and arrival_cost(p,sample.p)<=sample.eta:','if sample.h<=.91 and maxf(maxf(0.0,p.ready-time),arrival_cost(p,sample.p))<=sample.eta:')
 # Prevent body-only tackles from obtaining extra range through an attribute.
 # Existing distance, angle and foul rules are maintained.
 s=swap(s,'ball.p.distance_to(p.p)<(1.52 if slide else 1.24)*p.defense','ball.p.distance_to(p.p)<minf((1.52 if slide else 1.24)*p.defense,1.60 if slide else 1.32)')
@@ -65,11 +65,12 @@ func run() -> void:
 	p.v=Vector2.ZERO
 	p.ready=m.time+1.0
 	var path: Array[Dictionary]=[{"p":Vector2.ZERO,"h":.11,"eta":.2},{"p":Vector2.ZERO,"h":.11,"eta":1.8}]
+	print("RECOVERY ready=",p.ready-m.time," arrival=",m.arrival_cost(p,Vector2.ZERO))
 	var intercept: Dictionary=m.intercept_solution(p,path)
-	check(not intercept.is_empty() and intercept.eta==1.8,"interceptação respeita recuperação")
+	check(not intercept.is_empty() and is_equal_approx(float(intercept.eta),1.8),"interceptação respeita recuperação")
 	p.ready=0.0
 	intercept=m.intercept_solution(p,path)
-	check(not intercept.is_empty() and intercept.eta==.2,"atleta pronto reage à primeira janela")
+	check(not intercept.is_empty() and is_equal_approx(float(intercept.eta),.2),"atleta pronto reage à primeira janela")
 	m.start(3)
 	p=m.players[m.user]
 	var rival: Dictionary=m.players[12]
