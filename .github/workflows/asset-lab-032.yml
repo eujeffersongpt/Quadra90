@@ -4,6 +4,7 @@ on:
     branches: ['research/quadra90-031-assets']
     paths:
       - 'tools/asset_lab_032/**'
+      - 'tools/asset_lab_033/runtime_kick_test.gd'
       - '.github/workflows/asset-lab-032.yml'
   workflow_dispatch:
 permissions:
@@ -89,11 +90,47 @@ jobs:
           mkdir -p build/body/match
           cp "$HOME/.local/share/godot/app_userdata/Quadra 90/motion_031/"*.png build/body/match/
           test "$(find build/body/match -name '*.png' | wc -l)" -eq 9
+      - name: Resolve and record exact public dataset revision
+        run: |
+          set -euo pipefail
+          mkdir -p build/football
+          curl -fsSL --retry 2 --max-time 60 https://huggingface.co/api/datasets/EntVista/metrixel-cmu-mocap-clean -o build/football/dataset.json
+          REV=$(python3 -c 'import json;print(json.load(open("build/football/dataset.json"))["sha"])')
+          [[ "$REV" =~ ^[0-9a-f]{40}$ ]]
+          printf '%s\n' "$REV" > build/football/revision.txt
+          BASE=https://huggingface.co/datasets/EntVista/metrixel-cmu-mocap-clean/resolve/$REV
+          curl -fsSL --retry 2 --max-time 60 "$BASE/LICENSE.md" -o build/football/LICENSE.md
+          grep -qi 'commercial' build/football/LICENSE.md
+          for trial in 01 02 03 05; do
+            F="10_${trial}__soccer-kick-ball__120fps.bvh"
+            curl -fsSL --retry 2 --max-time 90 "$BASE/data/$F" -o "build/football/$F"
+          done
+      - name: Validate actual clips and detect candidate foot-swing windows
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/q90-motion-env"
+          "$RUNNER_TEMP/q90-motion-env/bin/pip" install --disable-pip-version-check numpy==2.2.6
+          "$RUNNER_TEMP/q90-motion-env/bin/python" tools/asset_lab_033/audit_kicks.py build/football | tee build/football/audit.log
+          grep -q FOOTBALL_SOURCE_AUDIT_PASS build/football/audit.log
+      - name: Build directional kick candidates from recorded motion
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/q90-motion-env/bin/python" tools/asset_lab_033/directions.py build/football | tee build/football/directions.log
+          grep -q FOOTBALL_DIRECTIONS_PASS build/football/directions.log
+      - name: Prepare experimental post-contact kick animations
+        run: |
+          set -euo pipefail
+          mkdir -p build/football/poses
+          cp tools/asset_lab_033/retarget_kicks.gd build/body/project/
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --path build/body/project --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://retarget_kicks.gd -- "$GITHUB_WORKSPACE/build/body/athlete.glb" "$GITHUB_WORKSPACE/build/football/directions.json" "$GITHUB_WORKSPACE/build/football/poses" 2>&1 | tee build/football/retarget.log
+          grep -q KICK_RETARGET_PASS build/football/retarget.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:' build/football/retarget.log; then exit 1; fi
+          python3 tools/asset_lab_032/bake_glb.py build/body/athlete.glb build/body/poses/baked.json build/body/athlete_with_kicks.glb build/football/poses/candidate_rotations.json
       - name: Integrate anatomical renderer into actual game scene
         run: |
           set -euo pipefail
-          python3 tools/asset_lab_032/integrate.py build/body/athlete_motion.glb
-          cp tools/asset_lab_032/runtime_test.gd godot/tests/runtime_032.gd
+          python3 tools/asset_lab_032/integrate.py build/body/athlete_with_kicks.glb
+          cp tools/asset_lab_033/runtime_kick_test.gd godot/tests/runtime_032.gd
           "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --headless --editor --path godot --import 2>&1 | tee build/body/runtime-import.log
           if grep -E 'SCRIPT ERROR:|^ERROR:' build/body/runtime-import.log; then exit 1; fi
       - name: Native regression of integrated game
@@ -122,6 +159,10 @@ jobs:
             build/body/match/
             build/body/runtime-import.log
             build/body/runtime-match.log
+            build/football/audit.log
+            build/football/retarget.log
+            build/football/LICENSE.md
+            build/football/revision.txt
             build/body/runtime/
             build/logs/
             build/validacao.json
