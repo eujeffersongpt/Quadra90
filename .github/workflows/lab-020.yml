@@ -22,6 +22,7 @@ on:
       - 'research_030b.py'
       - 'research_030c.py'
       - 'research_030d.py'
+      - 'research_030e.py'
       - 'assets/fictional_head_020.json'
       - '.github/workflows/lab-020.yml'
   workflow_dispatch:
@@ -58,6 +59,7 @@ jobs:
           python3 research_030b.py
           python3 research_030c.py
           python3 research_030d.py
+          python3 research_030e.py
       - name: Motor Godot
         run: |
           set -euo pipefail
@@ -79,6 +81,16 @@ jobs:
           cat build/logs/audio-lifecycle.txt | grep -Ei 'PASS|FAIL|TOTAL|leak|orphan|ObjectDB|Resource still|RID' || true
           grep -q 'TOTAL 8/8' build/logs/audio-lifecycle.txt
           if grep -E 'Leaked instance:|ObjectDB instances were leaked' build/logs/audio-lifecycle.txt build/logs/lifecycle-verbose.txt; then exit 1; fi
+      - name: Auditoria ampliada de ciclo de vida
+        run: |
+          set -euo pipefail
+          for name in native_015 visual_native_017 native_020e native_030e; do
+            "$GODOT_BIN" --headless --verbose --path godot --audio-driver Dummy --script "res://tests/$name.gd" > "build/logs/$name-lifecycle.txt" 2>&1
+            echo "LIFECYCLE $name"
+            grep -E 'Leaked instance:|ObjectDB instances were leaked|TOTAL ' "build/logs/$name-lifecycle.txt" || true
+          done
+          if grep -E 'Leaked instance:|ObjectDB instances were leaked|SCRIPT ERROR:|^ERROR:' build/logs/native_030e-lifecycle.txt; then exit 1; fi
+          grep -q 'TOTAL 4/4' build/logs/native_030e-lifecycle.txt
       - name: Capturas reais sem APK
         run: |
           set -euo pipefail
