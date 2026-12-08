@@ -19,6 +19,7 @@ on:
       - 'research_024_025.py'
       - 'research_026_028.py'
       - 'research_029_030.py'
+      - 'research_030b.py'
       - 'assets/fictional_head_020.json'
       - '.github/workflows/lab-020.yml'
   workflow_dispatch:
@@ -52,6 +53,7 @@ jobs:
           python3 research_024_025.py
           python3 research_026_028.py
           python3 research_029_030.py
+          python3 research_030b.py
       - name: Motor Godot
         run: |
           set -euo pipefail
@@ -62,6 +64,13 @@ jobs:
           echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
       - name: Regressão nativa sem exportação
         run: python3 Validar_e_Exportar.py --godot "$GODOT_BIN"
+      - name: Auditoria de encerramento e áudio
+        run: |
+          set -euo pipefail
+          mkdir -p build/logs
+          grep -nEi 'audio|sound|sfx|whistle|\.play\(' godot/main.gd godot/*.gd > build/logs/audio-routing.txt || true
+          "$GODOT_BIN" --headless --verbose --path godot --audio-driver Dummy --script res://tests/native_022c.gd > build/logs/lifecycle-verbose.txt 2>&1
+          grep -Ei 'leak|orphan|ObjectDB|Resource still|RID' build/logs/lifecycle-verbose.txt || true
       - name: Capturas reais sem APK
         run: |
           set -euo pipefail

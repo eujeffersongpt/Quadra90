@@ -1,0 +1,5 @@
+# 0.3.0 B — auditoria de disponibilidade, repetibilidade e ciclo de vida
+Base aprovada: fdc3138fd39503e58c3c7b48595081135b239743, run 47975214263. 233/233 verificações nativas e 24/24 gráficas. Os logs confirmam 7200 ticks / 120 s de simulação, com 6/28 e 3/29 tentativas aceitas. Isso não mede latência ou falha do toque: havia ações tentadas sem alcance. Custo de chegada do atleta recuperando foi 1,12 s para recuperação de 1 s; confirma que somá-la novamente era inadequado.
+- Nova auditoria com 4 simulações de 10800 ticks (43200 ticks previstos), 18 checkpoints por execução, separação de oportunidade indisponível e rejeição. Repetibilidade é observada e registrada, não presumida. Não representa quatro partidas completas ou aprovação humana.
+- Diagnóstico verboso do encerramento de um cenário que registrou dois objetos vazados. Captura de referências de áudio no código materializado para identificar roteamento preexistente antes de integrar novas fontes. Não corrigir avisos às cegas.
+- Câmera, main e APK 0.2.0 preservados. Sem alteração de física ou compra de recursos. Não exportar novo APK nesta etapa.
