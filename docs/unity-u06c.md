@@ -1,0 +1,2 @@
+# U0.6 C — player control transfer
+Automatic control transfer on actual home-team reception or interception, not speculative release. Manual switch ranks arrival time (including recovery) toward predicted loose ball, prevents abandoning own carrier or switching during stoppage. Presentation cancels held action on controlled athlete change and binds queued command to athlete identity. Portable regression covers real receptions and defensive switching. Editor/device remains untested. No APK.

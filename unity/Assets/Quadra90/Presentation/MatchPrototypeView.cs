@@ -39,6 +39,7 @@ namespace Quadra90.Presentation
         private bool Frozen=>paused||suspended;
         private int pendingSwitch=-1;
         private string pendingAction="";
+        private int pendingAthlete=-1;
         private Vec2 pendingAim;
         private double pendingPower;
         public Match Model=>match;
@@ -117,7 +118,7 @@ namespace Quadra90.Presentation
         {
             if(!ready||Frozen||pendingAction.Length!=0)return false;
             if(action!="pass"&&action!="through"&&action!="loft"&&action!="shoot"&&action!="tackle"&&action!="slide")return false;
-            pendingAction=action;pendingAim=broadcast.ControlDirection(Vector2.ClampMagnitude(screen,1));pendingPower=PlayMath.Clamp(power,0,1);return true;
+            pendingAction=action;pendingAthlete=match.User;pendingAim=broadcast.ControlDirection(Vector2.ClampMagnitude(screen,1));pendingPower=PlayMath.Clamp(power,0,1);return true;
         }
         public void QueueSwitch(int id){if(ready&&!Frozen&&id>=0&&id<11)pendingSwitch=id;}
         private void ResetIntent(){input=new Vec2();sprint=false;pendingAction="";pendingSwitch=-1;match.Buffer.Clear();clock.Reset();frames.Reset(match);governor.ResetWindow();}
@@ -153,8 +154,11 @@ namespace Quadra90.Presentation
             if(pendingSwitch>=0){match.Switch(pendingSwitch);pendingSwitch=-1;}
             if(pendingAction.Length!=0)
             {
-                if(pendingAction=="tackle"||pendingAction=="slide")match.Tackle(match.User,pendingAction=="slide");
-                else match.Stage(pendingAction,pendingAim,pendingPower);
+                if(pendingAthlete==match.User)
+                {
+                    if(pendingAction=="tackle"||pendingAction=="slide")match.Tackle(match.User,pendingAction=="slide");
+                    else match.Stage(pendingAction,pendingAim,pendingPower);
+                }
                 pendingAction="";
             }
             MatchPhase before=match.Phase;

@@ -35,7 +35,7 @@ namespace Quadra90.Core
                 return ControlContext.Restart;
             }
             if(m.Phase!=MatchPhase.Playing)return ControlContext.Disabled;
-            return m.Owner==m.User?ControlContext.Attack:m.Owner<0?ControlContext.Loose:ControlContext.Defend;
+            return m.Owner==m.User?ControlContext.Attack:m.Owner<11?ControlContext.Loose:ControlContext.Defend;
         }
         public static MobileAction ActionAt(ControlContext context,int slot)
         {
@@ -109,6 +109,7 @@ namespace Quadra90.Core
             bool valid=!cancelled&&action!=MobileAction.Sprint&&InHeld(at,.025);
             ClearAction();return valid?new MobileCommand(action,aim,power):default;
         }
+        public void CancelAction()=>ClearAction();
         private void ClearAction(){ActionId=-1;Held=MobileAction.None;started=0;}
         public void Clear(){StickId=-1;SprintId=-1;Origin=new Vec2();Direction=new Vec2();ClearAction();}
     }

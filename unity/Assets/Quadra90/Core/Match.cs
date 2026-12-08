@@ -126,9 +126,39 @@ namespace Quadra90.Core
             Ball.Velocity=direction*(slide?5.2:3.8);Ball.Height=Flight.Radius;Ball.Vertical=0;Ball.Spin=0;
             return ChallengeResult.Won;
         }
+        // Internal acquisition after an actual interception or reception.
+        // Do not transfer control merely because a pass has been attempted.
+        private void AcquireFromPlay(int id,bool hands=false)
+        {
+            Possess(id,hands);
+            if(id<11&&id!=User){User=id;Buffer.Clear();}
+            else if(id>=11)Buffer.Clear();
+        }
+        public int SuggestedSwitch()
+        {
+            if(Phase!=MatchPhase.Playing)return -1;
+            if(Owner>=0&&Owner<11)return Owner==User?-1:Owner;
+            Vec2 target=Ball.Position;
+            if(Owner<0)
+            {
+                var predicted=Ball;
+                for(int i=0;i<21;i++)predicted=Flight.Advance(predicted);
+                target=ClampField(predicted.Position);
+            }
+            int best=-1;double cost=double.PositiveInfinity;
+            for(int i=1;i<11;i++)
+            {
+                if(i==User||IsOffsideCandidate(i))continue;
+                var p=Players[i];
+                double c=PlayMath.Arrival(p.Position,p.Velocity,target,1,p.Stamina,Math.Max(p.Ready,p.SlideUntil),Time);
+                if(c<cost){cost=c;best=i;}
+            }
+            return best;
+        }
         public bool Switch(int id)
         {
-            if(id<0||id>=11||id==User||Phase==MatchPhase.Finished||Phase==MatchPhase.HalfTime)return false;
+            if(id<0||id>=11||id==User||Phase!=MatchPhase.Playing)return false;
+            if(Owner>=0&&Owner<11&&id!=Owner)return false;
             User=id;Buffer.Clear();return true;
         }
         public void Tick(Vec2 input,bool sprint=false)
@@ -214,7 +244,7 @@ namespace Quadra90.Core
                     // Conservative standing interception only; foul rules pending.
                     int opponent=Closest(1-p.Team);
                     if(opponent>=0&&opponent!=User&&Time>=Players[opponent].Ready&&(Players[opponent].Position-Ball.Position).Length<.35)
-                    {Players[opponent].Ready=Time+.5;Possess(opponent);Buffer.Clear();}
+                    {Players[opponent].Ready=Time+.5;AcquireFromPlay(opponent);Buffer.Clear();}
                 }
             }
             else
@@ -256,9 +286,9 @@ namespace Quadra90.Core
                         p.Ready=Time+r.Duration;
                         Emit(p,r.Kind=="dive"?MotionKind.Dive:r.Kind=="collect"?MotionKind.Collect:MotionKind.Save,r.Duration);
                         if(r.Parry){LastTouch=best;locked=best;lockedUntil=p.Ready;Ball.Velocity=new Vec2(p.AttackSign,Math.Sign(Ball.Velocity.Y)*.35).Normalized*Math.Max(5,Ball.Velocity.Length*.48);Ball.Vertical=1.2;}
-                        else Possess(best,true);
+                        else AcquireFromPlay(best,true);
                     }
-                    else {Vec2 incoming=Ball.Velocity;Possess(best);Ball.Velocity=PlayMath.FirstTouch(incoming,p.Velocity,p.Facing,0);}
+                    else {Vec2 incoming=Ball.Velocity;AcquireFromPlay(best);Ball.Velocity=PlayMath.FirstTouch(incoming,p.Velocity,p.Facing,0);}
                 }
             }
             CheckLines();

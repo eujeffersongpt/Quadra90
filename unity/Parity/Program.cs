@@ -90,6 +90,7 @@ static class Program
         TacticChecks.Run();
         KeeperLawChecks.Run();
         PeriodChecks.Run();
+        SelectionChecks.Run();
         Console.WriteLine("UNITY_CORE_PARITY_PASS");
     }
 }

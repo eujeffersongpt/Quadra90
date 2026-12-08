@@ -14,6 +14,7 @@ namespace Quadra90.Presentation
         private readonly TouchControls controls=new TouchControls();
         private Rect safe;
         private bool paused,suspended;
+        private int observedUser=-1;
         private GUIStyle buttonStyle,scoreStyle;
         public void Bind(MatchPrototypeView source)=>view=source;
         private void OnEnable(){EnhancedTouchSupport.Enable();Touch.onFingerDown+=Down;Touch.onFingerMove+=Move;Touch.onFingerUp+=Up;}
@@ -26,6 +27,8 @@ namespace Quadra90.Presentation
         {
             safe=Screen.safeArea;if(safe.height<1)safe=new Rect(0,0,Screen.width,Screen.height);
             controls.Layout(safe.width/Mathf.Max(1,safe.height));
+            int current=view!=null&&view.Ready?view.Model.User:-1;
+            if(current!=observedUser){observedUser=current;controls.CancelAction();}
             controls.SetContext(view!=null&&view.Ready&&!paused&&!suspended?TouchControls.ForMatch(view.Model):ControlContext.Disabled);
         }
         private void Down(Finger f){Refresh();controls.Down(f.index,Local(f.currentTouch.screenPosition),Time.unscaledTimeAsDouble);}
@@ -41,8 +44,7 @@ namespace Quadra90.Presentation
             if(view==null||!view.Ready||c.Action==MobileAction.None)return;
             if(c.Action==MobileAction.Switch)
             {
-                int best=-1;double distance=double.PositiveInfinity;
-                for(int i=1;i<11;i++){if(i==view.Model.User)continue;double d=(view.Model.Players[i].Position-view.Model.Ball.Position).Length;if(d<distance){distance=d;best=i;}}
+                int best=view.Model.SuggestedSwitch();
                 if(best>=0)view.QueueSwitch(best);return;
             }
             view.QueueAction(c.Action.ToString().ToLowerInvariant(),new Vector2((float)c.Aim.X,(float)c.Aim.Y),c.Power);
