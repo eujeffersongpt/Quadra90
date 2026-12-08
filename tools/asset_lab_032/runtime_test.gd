@@ -1,0 +1,52 @@
+extends SceneTree
+const Model=preload("res://match_model.gd")
+func _initialize() -> void:call_deferred("run")
+func run() -> void:
+	var game=load("res://main.tscn").instantiate()
+	root.add_child(game)
+	await process_frame
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.start_scene(3)
+	var view=game.pitch
+	var m=game.model
+	var broadcast: bool=view.broadcast
+	var ok: bool=view.parts.size()==22 and game.presentation!=null
+	var team_colors: Dictionary={}
+	for piece in view.parts:
+		var a=piece.athlete032
+		ok=ok and a.active and a.rig.get_bone_count()==163 and not piece.avatar.visual.visible
+		for mesh in a.meshes:
+			for j in range(mesh.mesh.get_surface_count()):
+				var original: Material=mesh.mesh.surface_get_material(j)
+				if original!=null and "jersey" in original.resource_name.to_lower():
+					var mat: Material=mesh.get_surface_override_material(j)
+					if mat is StandardMaterial3D:team_colors[str(mat.albedo_color)]=true
+	ok=ok and team_colors.size()>=2
+	var clip_counts: Dictionary={}
+	var action_seen: Dictionary={}
+	var frames: int=0
+	DirAccess.make_dir_recursive_absolute("user://runtime_032")
+	for i in range(360):
+		m.intent=Vector2.RIGHT if i<100 else (Vector2.DOWN if i<210 else (Vector2.LEFT if i<300 else Vector2.ZERO))
+		m.sprint=i<100
+		if i==215 and m.ball.owner==m.user:m.user_action("shoot",m.intent,.7)
+		m.tick(Model.STEP)
+		view.sync(m,Model.STEP)
+		ok=ok and m.ball.p.is_finite() and view.broadcast==broadcast
+		for piece in view.parts:
+			var a=piece.athlete032
+			clip_counts[a.current_clip]=int(clip_counts.get(a.current_clip,0))+1
+			if not a.action_kind.is_empty():action_seen[a.action_kind]=true
+		if i%45==0:
+			await process_frame
+			await RenderingServer.frame_post_draw
+			ok=(root.get_texture().get_image().save_png("user://runtime_032/frame_%02d.png"%frames)==OK) and ok
+			frames+=1
+	ok=ok and clip_counts.size()>=3 and frames==8
+	print("RUNTIME_032 athletes=",view.parts.size()," ticks=360 clips=",clip_counts," jersey_colors=",team_colors.size()," observed_actions=",action_seen)
+	game.queue_free()
+	await process_frame
+	await create_timer(.25).timeout
+	if ok:print("RUNTIME_032_PASS")
+	quit(0 if ok else 1)

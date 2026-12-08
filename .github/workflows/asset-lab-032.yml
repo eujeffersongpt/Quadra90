@@ -11,7 +11,7 @@ permissions:
 jobs:
   body:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - name: Fetch CC0 source pinned revision
@@ -89,6 +89,24 @@ jobs:
           mkdir -p build/body/match
           cp "$HOME/.local/share/godot/app_userdata/Quadra 90/motion_031/"*.png build/body/match/
           test "$(find build/body/match -name '*.png' | wc -l)" -eq 9
+      - name: Integrate anatomical renderer into actual game scene
+        run: |
+          set -euo pipefail
+          python3 tools/asset_lab_032/integrate.py build/body/athlete_motion.glb
+          cp tools/asset_lab_032/runtime_test.gd godot/tests/runtime_032.gd
+          "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --headless --editor --path godot --import 2>&1 | tee build/body/runtime-import.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:' build/body/runtime-import.log; then exit 1; fi
+      - name: Native regression of integrated game
+        run: python3 Validar_e_Exportar.py --godot "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
+      - name: Real integrated match and team uniform verification
+        run: |
+          set -euo pipefail
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/runtime_032.gd 2>&1 | tee build/body/runtime-match.log
+          grep -q RUNTIME_032_PASS build/body/runtime-match.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:|SHADER ERROR:' build/body/runtime-match.log; then exit 1; fi
+          mkdir -p build/body/runtime
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/runtime_032/"*.png build/body/runtime/
+          test "$(find build/body/runtime -name '*.png' | wc -l)" -eq 8
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -102,4 +120,9 @@ jobs:
             build/body/game-import.log
             build/body/anatomy-match.log
             build/body/match/
+            build/body/runtime-import.log
+            build/body/runtime-match.log
+            build/body/runtime/
+            build/logs/
+            build/validacao.json
           if-no-files-found: error
