@@ -1,0 +1,19 @@
+# Quadra 90 — primeira importação Unity
+
+**Projeto-fonte de diagnóstico. Não é APK, nem versão pronta para jogar.**
+O pacote contém os scripts do projeto, os três modelos GLB derivados e auditados, os relatórios de testes e os registros de procedência. Nenhum editor Unity foi executado na CI que gerou este arquivo.
+
+## Preparação no computador autorizado
+1. Extraia o ZIP para uma pasta de trabalho, sem sobrepor o projeto Godot.
+2. No Unity Hub, confirme a licença apropriada (Personal se elegível) e instale o editor indicado em ProjectSettings/ProjectVersion.txt, com Android Build Support, Android SDK & NDK Tools e OpenJDK. Não é necessário comprar licença para esta etapa se elegível.
+3. Abra a pasta Quadra90-Unity como projeto existente. Aguarde a resolução dos pacotes. Guarde o primeiro log de importação e não ignore erros.
+4. Crie um URP Asset com Universal Renderer e atribua nas configurações Graphics e Quality. Habilite o Input System nas configurações Player; reinicie se solicitado.
+5. Os três GLB estão em Assets/Quadra90/Imported. Confirme o importador glTFast, animações não-Legacy, nomes dos clipes e skinned meshes. Se necessário ajuste as opções de importação, sem renomear os ossos.
+6. Mude a plataforma ativa para Android. Gere a cena pelo menu Quadra 90 > Create diagnostic match (U0.4 B). Depois use Quadra 90 > Android > 1 - Configure diagnostic target.
+7. Execute 2 - Run editor smoke. Não exporte se houver erros. O log deve conter Q90_EDITOR_SMOKE_PASS. Execute 3 - Export verified diagnostic APK apenas após a aprovação, no mesmo estado do projeto.
+
+## Validação
+O arquivo gerado pelo menu será um APK de diagnóstico separado do Godot, não a U1.0. Envie o Editor.log ou a mensagem de erro para análise se houver bloqueio. A ferramenta AssetTools/verify_apk.py verifica assinatura, arquitetura e identificador de um APK que realmente exista, usando as ferramentas Android SDK. Emulação e teste físico permanecem etapas distintas.
+Os relatórios Evidence/manifest.json e Evidence/SHA256.json registram a revisão e a integridade dos arquivos. As animações e modelos ainda não foram importados nem validados visualmente no Unity. Uniformes, qualidade da malha, contato real pé-bola e desempenho são pontos de inspeção obrigatória.
+
+Consulte docs/unity-u09a.md e docs/adr/001-engine-selection.md para a arquitetura e limites. Não inclua credenciais, arquivos de licença ou chaves privadas no repositório. Nenhum serviço pago foi contratado.
