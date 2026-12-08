@@ -11,6 +11,7 @@ namespace Quadra90.Core
         public Vec2 Position, Velocity, Facing, Home;
         public double Stamina=1, Ready;
         public double SlideUntil;
+        public MotionCue Motion;
         public Athlete(int id, Vec2 home)
         {Id=id;Team=id/11;Keeper=id%11==0;Home=Position=home;Facing=new Vec2(Team==0?1:-1,0);}
     }
@@ -43,13 +44,18 @@ namespace Quadra90.Core
         private int restrictedTaker=-1;
         private RestartKind restrictedKind;
         private int restrictedTeam=-1;
+        private long motionSequence;
+        private void Emit(Athlete athlete,MotionKind kind,double duration,double windup=0)
+        {
+            athlete.Motion=new MotionCue(++motionSequence,kind,Math.Max(0,Time-windup),Time,Time+duration,new Vec3(Ball.Position.X,Ball.Height,Ball.Position.Y));
+        }
         public bool IsOffsideCandidate(int id)=>id>=0&&id<22&&(offsideMask&(1u<<id))!=0;
         public Match(){Reset();}
         public void Reset()
         {
             Vec2[] formation={new Vec2(-48,0),new Vec2(-32,-23),new Vec2(-34,-8),new Vec2(-34,8),new Vec2(-32,23),new Vec2(-13,-20),new Vec2(-16,0),new Vec2(-13,20),new Vec2(4,-19),new Vec2(4,19),new Vec2(-.6,0)};
             for(int id=0;id<22;id++){Vec2 p=formation[id%11]*(id<11?1:-1);Players[id]=new Athlete(id,p);}
-            Score[0]=Score[1]=0;Fouls[0]=Fouls[1]=0;TickNumber=0;Phase=MatchPhase.Playing;User=10;locked=-1;lockedUntil=0;offsideMask=0;directRestartTaker=-1;RestartTaker=-1;restrictedTaker=-1;restrictedTeam=-1;Buffer.Clear();Possess(10);
+            Score[0]=Score[1]=0;Fouls[0]=Fouls[1]=0;TickNumber=0;motionSequence=0;Phase=MatchPhase.Playing;User=10;locked=-1;lockedUntil=0;offsideMask=0;directRestartTaker=-1;RestartTaker=-1;restrictedTaker=-1;restrictedTeam=-1;Buffer.Clear();Possess(10);
         }
         public static Vec2 ClampField(Vec2 p)=>new Vec2(PlayMath.Clamp(p.X,-HalfLength+.3,HalfLength-.3),PlayMath.Clamp(p.Y,-HalfWidth+.3,HalfWidth-.3));
         public void Possess(int id,bool hands=false)
@@ -84,6 +90,7 @@ namespace Quadra90.Core
             if(offset.Length>reach||offset.Length<.001||defender.Facing.Dot(offset.Normalized)<.18)return ChallengeResult.Rejected;
             defender.Ready=Time+(slide?.76:.45);
             if(slide)defender.SlideUntil=defender.Ready;
+            Emit(defender,slide?MotionKind.Slide:MotionKind.Tackle,slide?.76:.45);
             double behind=carrier.Facing.Dot((defender.Position-carrier.Position).Normalized);
             bool dangerous=behind<(slide?-.45:-.64)&&offset.Length<(slide?1.65:1.4)&&(slide||defender.Velocity.Length>3.4);
             if(dangerous)
@@ -122,7 +129,7 @@ namespace Quadra90.Core
             var action=Buffer.Advance(Time,User,Owner,true,false);
             if(action==KickPhase.Release && Owner==User)
             {
-                Strike(User,Buffer.Action,Buffer.Aim,Buffer.Power);
+                Strike(User,Buffer.Action,Buffer.Aim,Buffer.Power,Buffer.FirstTouch?.06:Buffer.Action=="shoot"?.12:.075);
                 Buffer.Acknowledge(true);
             }
             int[] press={Closest(0),Closest(1)};
@@ -203,6 +210,7 @@ namespace Quadra90.Core
                     {
                         KeeperResult r=ActionMath.KeeperContact(Ball.Velocity,p.Velocity,Ball.Height,Math.Abs(Ball.Position.Y-p.Position.Y));
                         p.Ready=Time+r.Duration;
+                        Emit(p,r.Kind=="dive"?MotionKind.Dive:r.Kind=="collect"?MotionKind.Collect:MotionKind.Save,r.Duration);
                         if(r.Parry){LastTouch=best;locked=best;lockedUntil=p.Ready;Ball.Velocity=new Vec2(p.Team==0?1:-1,Math.Sign(Ball.Velocity.Y)*.35).Normalized*Math.Max(5,Ball.Velocity.Length*.48);Ball.Vertical=1.2;}
                         else Possess(best,true);
                     }
@@ -218,13 +226,14 @@ namespace Quadra90.Core
             {Athlete p=Players[i];double c=PlayMath.Arrival(p.Position,p.Velocity,Ball.Position,1,p.Stamina,p.Ready,Time);if(c<cost){cost=c;best=i;}}
             return best;
         }
-        private void Strike(int id,string action,Vec2 aim,double power)
+        private void Strike(int id,string action,Vec2 aim,double power,double windup=0)
         {
             Athlete p=Players[id];Vec2 d=aim.Length>.01?aim.Normalized:p.Facing;
             bool shot=action=="shoot";
             if(shot)d=d.Rotate(ActionMath.StrikeError(p.Facing,d,p.Stamina));
             double speed=shot?16+14*power:8+12*power;
             double lift=shot?PlayMath.ShotLift(Math.Max(1,Math.Abs((p.Team==0?HalfLength:-HalfLength)-Ball.Position.X)),speed,.28+1.57*power):action=="loft"?4.5+2*power:0;
+            Emit(p,shot?MotionKind.Shoot:action=="loft"?MotionKind.Loft:action=="through"?MotionKind.Through:MotionKind.Pass,shot?.48:.30,windup);
             Launch(id,d*speed,lift);
         }
         private void BeginRestart(RestartKind kind,int team,Vec2 spot)
@@ -278,7 +287,7 @@ namespace Quadra90.Core
             Ball.Position=RestartSpot;Ball.Height=kind==RestartKind.ThrowIn?1.65:Flight.Radius;
             if(kind==RestartKind.ThrowIn||kind==RestartKind.GoalKick||kind==RestartKind.Corner)directRestartTaker=id;
             power=PlayMath.Clamp(power,0,1);
-            if(kind==RestartKind.ThrowIn)Launch(id,d*(7+7*power),2.0+1.5*power);
+            if(kind==RestartKind.ThrowIn){Emit(p,MotionKind.Throw,.55);Launch(id,d*(7+7*power),2.0+1.5*power);}
             else Strike(id,action,d,power);
             restrictedTaker=id;restrictedKind=kind;restrictedTeam=p.Team;
             RestartTaker=-1;

@@ -30,6 +30,8 @@ namespace Quadra90.Presentation
         private float blend=1,filtered;
         private int kick=-1;
         private double kickAt=-1;
+        private long observedShotSequence=-1;
+        private bool anticipating;
         public void Bind(GameObject prefab,AnimationClip[] library,Material shirt,Mesh[][] sharedLods=null)
         {
             if(prefab==null||library==null||library.Length!=Names.Length)throw new ArgumentException("Athlete library missing");
@@ -69,20 +71,30 @@ namespace Quadra90.Presentation
             int next=filtered<.24f?0:filtered<2.1f?1:filtered<5.2f?2:3;
             bool shooting=model.Buffer.Pending&&model.Buffer.Action=="shoot"&&model.Buffer.Athlete==athlete.Id&&model.Buffer.ContactAt>=0;
             double time=model.Time;
-            if(shooting)
+            MotionCue cue=athlete.Motion;
+            bool confirmed=cue.Kind==MotionKind.Shoot&&cue.Active(time);
+            if(confirmed)
             {
-                if(kick<0){kick=5+(athlete.Id+(int)model.TickNumber)%4;kickAt=model.Buffer.ContactAt;}
-                next=kick;
+                if(observedShotSequence!=cue.Sequence)
+                {
+                    if(!anticipating)kick=MotionTiming.ShotClip(athlete.Id,cue.Sequence);
+                    observedShotSequence=cue.Sequence;kickAt=cue.Contact;
+                }
+                anticipating=false;next=kick;
             }
-            else if(kick>=0&&time>=kickAt&&time-kickAt<.48&&model.LastTouch==athlete.Id&&model.Owner<0)next=kick;
-            else {kick=-1;kickAt=-1;}
+            else if(shooting)
+            {
+                if(!anticipating){kick=MotionTiming.ShotClip(athlete.Id,model.TickNumber);kickAt=model.Buffer.ContactAt;}
+                anticipating=true;next=kick;
+            }
+            else {anticipating=false;kick=-1;kickAt=-1;}
             if(next!=active){previous=active;active=next;blend=0;playables[active].SetTime(0);}
             blend=Mathf.Min(1,blend+Mathf.Max(0,dt)*12);
             for(int i=0;i<clips.Length;i++)mixer.SetInputWeight(i,i==active?(previous==active?1:blend):i==previous?1-blend:0);
             if(active>=5)
             {
                 // Candidate phase from Godot research; not a measured Unity contact.
-                double t=time<kickAt?.16*PlayMath.Clamp(1-(kickAt-time)/.12,0,1):.16+(time-kickAt);
+                double t=MotionTiming.KickPhase(time,kickAt,clips[active].length);
                 playables[active].SetTime(PlayMath.Clamp(t,0,clips[active].length));
             }
             else

@@ -1,0 +1,37 @@
+using System;
+using Quadra90.Core;
+static class MotionChecks
+{
+    static int cases;
+    static void Check(bool ok,string why){cases++;if(!ok)throw new Exception("MOTION "+why);}
+    public static void Run()
+    {
+        cases=0;
+        var m=new Match();
+        Check(m.Stage("shoot",new Vec2(1,0),.6),"stage shot");
+        m.Tick(new Vec2());
+        Check(m.Buffer.Pending&&m.Players[10].Motion.Kind==MotionKind.None,"intent not confirmed");
+        for(int i=0;i<15&&m.Buffer.Pending;i++)m.Tick(new Vec2());
+        var cue=m.Players[10].Motion;
+        Check(cue.Kind==MotionKind.Shoot&&cue.Sequence>0,"confirmed shot event");
+        Check(cue.Contact>=cue.Started&&cue.Until>cue.Contact&&m.LastTouch==10,"event timeline");
+        Check(Math.Abs(cue.Point.Y-Flight.Radius)<1e-9,"actual release height");
+        var cancel=new Match();
+        cancel.Stage("shoot",new Vec2(1,0),.6);cancel.Tick(new Vec2());cancel.Possess(16);cancel.Tick(new Vec2());
+        Check(!cancel.Buffer.Pending&&cancel.Players[10].Motion.Kind==MotionKind.None,"cancel no release");
+        var ai=new Match();ai.Players[17].Position=new Vec2(-35,0);ai.Players[17].Facing=new Vec2(-1,0);ai.Possess(17);ai.Tick(new Vec2());
+        Check(ai.Players[17].Motion.Kind==MotionKind.Shoot,"AI shot event");
+        var p=new Match();p.Players[6].Position=new Vec2(40,0);p.Players[6].Facing=new Vec2(1,0);p.Players[17].Position=new Vec2(39.1,0);p.Players[17].Facing=new Vec2(1,0);p.Possess(6);
+        Check(p.Tackle(17,true)==ChallengeResult.Foul&&p.Players[17].Motion.Kind==MotionKind.Slide,"slide cue");
+        for(int i=0;i<60&&!p.RestartReady;i++)p.Tick(new Vec2());
+        int id=p.RestartTaker;
+        Check(p.TakeRestart("shoot",new Vec2(1,0),.6),"penalty launch");
+        Check(p.Players[id].Motion.Kind==MotionKind.Shoot&&Math.Abs(p.Players[id].Motion.Point.X-41.5)<1e-9,"penalty cue from spot");
+        Check(p.Players[id].Motion.Sequence>p.Players[17].Motion.Sequence,"monotonic sequence");
+        Check(Math.Abs(MotionTiming.KickPhase(1,1,.78)-.16)<1e-9,"contact marker");
+        Check(MotionTiming.KickPhase(.8,1,.78)==0&&MotionTiming.KickPhase(2,1,.78)==.78,"phase bounds");
+        for(int j=0;j<22;j++)for(int k=0;k<4;k++)Check(MotionTiming.ShotClip(j,k)>=5&&MotionTiming.ShotClip(j,k)<=8,"variant bounds");
+        m.Reset();Check(m.Players[10].Motion.Kind==MotionKind.None,"reset clears cues");
+        Console.WriteLine($"MOTION_U05C_PASS cases={cases}");
+    }
+}
