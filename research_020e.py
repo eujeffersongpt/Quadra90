@@ -165,7 +165,16 @@ func aim_world(screen: Vector2,goal_x: float,goal_only: bool) -> Vector3:
 	return hit
 
 static func target_yaw(x: float) -> float:''')
+s=swap(s,'static func perspective_distance(focal: Vector3,user_pos: Vector2,ball_pos: Vector2,ball_h: float) -> float:','static func perspective_distance(focal: Vector3,user_pos: Vector2,ball_pos: Vector2,ball_h: float,aspect: float=16.0/9.0) -> float:')
+s=swap(s,'extent*(16.0/9.0)*.74','extent*maxf(1.0,aspect)*.74')
 changes['pitch_view.gd']=s
+s=read('tests/visual_native_016.gd')
+s=swap(s,'var d=Pitch.perspective_distance(focal,u,b,height)','var d=Pitch.perspective_distance(focal,u,b,height,maxf(1.0,root.get_visible_rect().size.aspect()))')
+s=swap(s,'var screen=v.camera.unproject_position(p)\n\t\t\t\t\tall_fit=all_fit and not v.camera.is_position_behind(p) and Rect2(Vector2.ZERO,viewport_size).has_point(screen)','''var screen=v.camera.unproject_position(p)
+					var fits: bool=not v.camera.is_position_behind(p) and Rect2(Vector2.ZERO,viewport_size).has_point(screen)
+					if not fits: print("FRAME_DIAGNOSTIC ",viewport_size," camera=",v.camera.get_viewport().get_visible_rect()," point=",p," screen=",screen," distance=",d)
+					all_fit=all_fit and fits''')
+changes['tests/visual_native_016.gd']=s
 s=read('main.gd')
 s=swap(s,'var action_context := ""','var action_context := ""\nvar aim_point: Vector3=Vector3.INF\nvar aim_height: float=-1.0')
 s=swap(s,'\thud.size = Vector2(1280,720)\n\tmodel.start(1)','\thud.size = Vector2(1280,720)\n\ttouch.load_settings()\n\tget_viewport().size_changed.connect(sync_layout)\n\tsync_layout()\n\tmodel.start(1)')
