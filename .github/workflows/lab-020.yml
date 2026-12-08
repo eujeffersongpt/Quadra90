@@ -5,6 +5,7 @@ on:
     paths:
       - 'research_020.py'
       - 'research_020b.py'
+      - 'research_020c.py'
       - '.github/workflows/lab-020.yml'
   workflow_dispatch:
 permissions:
@@ -23,6 +24,7 @@ jobs:
           python3 visual_017.py
           python3 research_020.py
           python3 research_020b.py
+          python3 research_020c.py
       - name: Motor Godot
         run: |
           set -euo pipefail
@@ -43,6 +45,13 @@ jobs:
           grep -q 'TOTAL 18/18' build/logs/visual_020.log
           cp "$HOME/.local/share/godot/app_userdata/Quadra 90/visual_017/"*.png build/visual/
           test "$(find build/visual -name '*.png' | wc -l)" -eq 9
+      - name: Captura real de atleta articulado
+        run: |
+          set -euo pipefail
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/native_020c.gd 2>&1 | tee build/logs/avatar_020.log
+          if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/avatar_020.log; then exit 1; fi
+          grep -q 'TOTAL 6/6' build/logs/avatar_020.log
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/avatar_020/atleta.png" build/visual/
       - uses: actions/upload-artifact@v5
         if: always()
         with:
