@@ -52,6 +52,19 @@ static class KeeperReleaseChecks
             Check(distribution.Sounds.Read(ref cursor,out var cue)&&cue.Kind==SoundKind.Throw,"throw emits distribution audio cue");
             Check(!distribution.CanHandle(0,keeper.Position),"keeper cannot rehandle own distribution");
         }
+        foreach(int attackSign in new[]{-1,1})
+        {
+            double goal=-attackSign*Match.HalfLength;
+            Vec2 central=new Vec2(goal+attackSign*13,0);
+            double baseline=(Match.KeeperSetPoint(attackSign,central,false).X-goal)*attackSign;
+            Check(Math.Abs(baseline-4.5)<1e-9,"loose ball keeps the normal set position");
+            var danger=Match.KeeperSetPoint(attackSign,central,true);
+            Check((danger.X-goal)*attackSign>baseline+2.5&&danger.Y==0,"keeper closes a central opponent's angle");
+            var wide=Match.KeeperSetPoint(attackSign,new Vec2(central.X,20),true);
+            Check(Math.Abs((wide.X-goal)*attackSign-baseline)<1e-9&&wide.Y==3,"keeper does not rush a wide attack");
+            var close=Match.KeeperSetPoint(attackSign,new Vec2(goal+attackSign*2.5,0),true);
+            Check((close.X-goal)*attackSign<2.5&&(close.X-goal)*attackSign>0,"keeper stays between close attacker and goal");
+        }
         Console.WriteLine($"KEEPER_RELEASE_U03I_PASS cases={cases}");
     }
 }

@@ -229,7 +229,7 @@ namespace Quadra90.Core
                 else
                 {
                     Vec2 target;
-                    if(p.Keeper)target=new Vec2(-p.AttackSign*48,PlayMath.Clamp(Ball.Position.Y*.18,-3,3));
+                    if(p.Keeper)target=KeeperSetPoint(p.AttackSign,Ball.Position,Owner>=0&&Players[Owner].Team!=p.Team);
                     else if(i==Owner)target=ClampField(p.Position+new Vec2(p.AttackSign*10,0));
                     else if(i==press[p.Team]&&(Owner<0||Players[Owner].Team!=p.Team))target=Ball.Position;
                     else target=ClampField(p.Home+(Ball.Position-p.Home)*.13);
@@ -337,6 +337,23 @@ namespace Quadra90.Core
                 }
             }
             CheckLines();
+        }
+        // Close the angle on a central attacker with control of the ball.
+        // Keep the keeper goal-side, and avoid rushing out for wide or loose balls.
+        internal static Vec2 KeeperSetPoint(int attackSign,Vec2 ball,bool opponentInControl)
+        {
+            double goal=-attackSign*HalfLength;
+            double depth=(ball.X-goal)*attackSign;
+            double forward=HalfLength-48;
+            double lateral=PlayMath.Clamp(ball.Y*.18,-3,3);
+            if(opponentInControl&&depth>0&&depth<24&&Math.Abs(ball.Y)<16)
+            {
+                double central=1-Math.Abs(ball.Y)/16;
+                double pressure=PlayMath.Clamp((24-depth)/10,0,1);
+                double limit=Math.Max(.7,depth-1.2);
+                forward=Math.Min(forward+3.2*central*pressure,limit);
+            }
+            return new Vec2(goal+attackSign*forward,lateral);
         }
         private int Closest(int team)
         {
