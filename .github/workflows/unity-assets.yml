@@ -93,6 +93,15 @@ jobs:
           cp build/football/revision.txt build/unity-assets/CMU-revision.txt
           cp docs/football-mocap-033a.md build/unity-assets/PROVENANCE.md
           sha256sum build/unity-assets/Athlete.glb > build/unity-assets/SHA256.txt
+      - name: Experimental LOD geometry and independent structural audits
+        run: |
+          set -euo pipefail
+          python3 unity/AssetTools/build_lods.py build/unity-assets/Athlete.glb build/unity-assets | tee build/unity-assets/lod.log
+          grep -q LOD_U05B_PASS build/unity-assets/lod.log
+          for lod in LOD1 LOD2; do
+            python3 unity/AssetTools/audit_athlete.py "build/unity-assets/Athlete_${lod}.glb" "build/unity-assets/${lod}-report.json"
+          done
+          sha256sum build/unity-assets/*.glb > build/unity-assets/SHA256.txt
       - uses: actions/upload-artifact@v5
         with:
           name: Quadra90-U05-athlete-import
