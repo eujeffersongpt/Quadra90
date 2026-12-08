@@ -1,2 +1,2 @@
 APPROVE_DEBUG_CANDIDATE_030
-Revision: bounded Android boot and ADB commands; preserve mandatory smoke gate
+Revision: 030 G fix confirmed emulator disk-space failure, preserve smoke gate

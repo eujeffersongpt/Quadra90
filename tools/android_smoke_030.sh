@@ -14,8 +14,19 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 PY
 test -c /dev/kvm
 sudo chmod a+rw /dev/kvm
+echo "Disk before SDK installation"
+df -h "$HOME" "$SDK"
 timeout -k 10s 180s sdkmanager --sdk_root="$SDK" emulator "$IMAGE"
+echo "Disk after SDK installation"
+df -h "$HOME" "$SDK"
 printf 'no\n' | timeout -k 5s 60s avdmanager create avd --force -n q90_api35 -k "$IMAGE"
+# This disposable smoke-test AVD needs no large persistent data partition.
+AVD_CONFIG="$HOME/.android/avd/q90_api35.avd/config.ini"
+test -f "$AVD_CONFIG"
+sed -i '/^disk.dataPartition.size=/d' "$AVD_CONFIG"
+printf '\ndisk.dataPartition.size=2048M\n' >> "$AVD_CONFIG"
+df -h "$HOME" "$SDK" | tee build/logs/android-disk.txt
+test "$(df -Pk "$HOME" | awk 'NR==2 {print $4}')" -ge 8388608
 export ANDROID_SERIAL=emulator-5554
 ADB="$SDK/platform-tools/adb"
 EMU="$SDK/emulator/emulator"
@@ -23,7 +34,7 @@ EMU="$SDK/emulator/emulator"
 adb() { timeout -k 5s 25s "$ADB" -s "$ANDROID_SERIAL" "$@"; }
 timeout -k 5s 20s "$ADB" start-server
 "$EMU" -accel-check
-"$EMU" -avd q90_api35 -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 3072 -cores 2 > build/logs/emulator.txt 2>&1 &
+"$EMU" -avd q90_api35 -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader_indirect -memory 3072 -cores 2 > build/logs/emulator.txt 2>&1 &
 EMU_PID=$!
 cleanup() {
   rc=$?

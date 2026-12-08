@@ -165,6 +165,14 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" > build/logs/apk_badging.txt
           grep -F "name='com.quadra90.prototype.test030'" build/logs/apk_badging.txt
           grep -F "versionName='0.3.0'" build/logs/apk_badging.txt
+      - name: Liberar espaço do runner descartável antes da emulação
+        run: |
+          set -euo pipefail
+          df -h
+          # Only unused preinstalled toolchains, never source, APK or SDK.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk
+          rm -rf "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP/templates.tpz" "$RUNNER_TEMP/templates" "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          df -h | tee build/logs/android-disk-preflight.txt
       - name: Emular o mesmo APK Android API 35
         timeout-minutes: 15
         run: bash tools/android_smoke_030.sh
