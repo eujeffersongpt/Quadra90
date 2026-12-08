@@ -48,7 +48,7 @@ func shot_profile(p: Dictionary,at: Vector2,aim: Vector2,power: float) -> Dictio
 	var d: Vector2=(Vector2(goal.x,target_y)-at).normalized()
 	var distance: float=at.distance_to(Vector2(goal.x,target_y))
 	var charge: float=clampf(power,0.0,1.0)
-	var velocity: float=lerpf(17.5,29.0,charge)
+	var velocity: float=14.0+charge*14.2
 	var travel: float=-log(maxf(.14,1.0-.22*distance/velocity))/.22
 	var height: float=lerpf(.28,1.85,smoothstep(.18,.92,charge))
 	var lift: float=clampf((height-RADIUS+.5*9.81*travel*travel)/maxf(.10,travel),.25,7.8)
@@ -102,6 +102,32 @@ changes['pitch_view.gd']=s
 s=read('main.gd')
 s=swap(s,'model.sprint = touch.sprinting() or touch.action=="sprint" or Input.is_physical_key_pressed(KEY_SHIFT)','model.sprint = touch.action=="sprint" or Input.is_physical_key_pressed(KEY_SHIFT)')
 changes['main.gd']=s
+s=read('touch_input.gd')
+s=swap(s,'var action_id := -1','var action_id := -1\nvar sprint_id: int=-1')
+s=swap(s,'func clear_action() -> void:\n\taction_id=-1','func clear_action() -> void:\n\tsprint_id=-1\n\taction_id=-1')
+s=swap(s,'func clear() -> void:\n\tstick_id=-1','func clear() -> void:\n\tsprint_id=-1\n\tstick_id=-1')
+s=swap(s,'if id==stick_id or id==action_id:\n\t\treturn\n\tif action_id<0:','''if id==stick_id or id==action_id or id==sprint_id:
+		return
+	if "sprint" in allowed and area("sprint").has_point(point):
+		if sprint_id<0: sprint_id=id
+		return
+	if action_id<0:''')
+s=swap(s,'func move(id: int, point: Vector2) -> void:\n\tif stick_id==id:','''func move(id: int, point: Vector2) -> void:
+	if sprint_id==id:
+		if not area("sprint").grow(10.0).has_point(point): sprint_id=-1
+		return
+	if stick_id==id:''')
+s=swap(s,'func end(id: int, point: Vector2, now: float, canceled: bool=false) -> Dictionary:\n\tif stick_id==id:','''func end(id: int, point: Vector2, now: float, canceled: bool=false) -> Dictionary:
+	if sprint_id==id:
+		sprint_id=-1
+		return {}
+	if stick_id==id:''')
+changes['touch_input.gd']=s
+s=changes['main.gd'].replace('touch.action=="sprint" or Input.is_physical_key_pressed(KEY_SHIFT)','touch.sprint_id>=0 or Input.is_physical_key_pressed(KEY_SHIFT)')
+changes['main.gd']=s
+s=read('hud.gd')
+s=swap(s,'Context020.label(m,k),t.action==k)','Context020.label(m,k),t.sprint_id>=0 if k=="sprint" else t.action==k)')
+changes['hud.gd']=s
 s=read('avatar_020.gd')
 s=swap(s,'position.y=.14*envelope','position.y=0.0')
 # Use a pelvis-height pivot, so a keeper rotates toward the ground rather than vaulting around the feet.
@@ -110,6 +136,7 @@ s=swap(s,'position.x=side*.38*envelope\n\t\tposition.y=0.0','''var pivot=Vector3
 changes['avatar_020.gd']=s
 changes['tests/native_021.gd']='''extends SceneTree
 const Model=preload("res://match_model.gd")
+const Touch=preload("res://touch_input.gd")
 var total:=0
 var failed:=0
 func check(ok: bool,label: String) -> void:
@@ -156,6 +183,16 @@ func run() -> void:
 	p.p=Vector2.ZERO;p.v=Vector2(5,0);p.face=Vector2.RIGHT
 	for i in range(30): m.move_player(p,Vector2.LEFT,5.45,Model.STEP)
 	check(p.v.x<-.5 and p.face.x<-.9,"inversão de direção responsiva")
+	var t=Touch.new()
+	t.allowed=["shoot","sprint"]
+	t.begin(1,t.home_origin(),0.0)
+	t.begin(2,t.area("sprint").get_center(),0.0)
+	t.begin(3,t.area("shoot").get_center(),.1)
+	check(t.stick_id==1 and t.sprint_id==2 and t.action=="shoot","corrida independente de direção e chute")
+	t.end(3,t.area("shoot").get_center(),.3)
+	check(t.sprint_id==2 and t.stick_id==1,"chute não interrompe corrida")
+	t.end(2,t.area("sprint").get_center(),.4)
+	check(t.sprint_id<0 and t.stick_id==1,"soltar corrida preserva direção")
 	var game=load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
