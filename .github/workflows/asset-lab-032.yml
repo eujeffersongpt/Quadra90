@@ -1,9 +1,10 @@
-name: Quadra 90 - laboratório anatômico 0.3.2
+name: Quadra 90 - integração candidata 0.4.0
 on:
   push:
     branches: ['research/quadra90-031-assets']
     paths:
       - 'tools/asset_lab_032/**'
+      - 'tools/candidate_040/**'
       - 'tools/asset_lab_033/runtime_kick_test.gd'
       - '.github/workflows/asset-lab-032.yml'
   workflow_dispatch:
@@ -12,7 +13,7 @@ permissions:
 jobs:
   body:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Fetch CC0 source pinned revision
@@ -133,6 +134,18 @@ jobs:
           cp tools/asset_lab_033/runtime_kick_test.gd godot/tests/runtime_032.gd
           "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --headless --editor --path godot --import 2>&1 | tee build/body/runtime-import.log
           if grep -E 'SCRIPT ERROR:|^ERROR:' build/body/runtime-import.log; then exit 1; fi
+      - name: 0.3.5 — Refine tactical arrival and goalkeeper handling
+        run: |
+          set -euo pipefail
+          python3 tools/candidate_040/stages.py 035
+          cp tools/candidate_040/tactics.gd godot/tests/tactics_035.gd
+          "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --headless --path godot --audio-driver Dummy --script res://tests/tactics_035.gd 2>&1 | tee build/body/tactics-035.log
+          grep -q TACTIC_035_PASS build/body/tactics-035.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:' build/body/tactics-035.log; then exit 1; fi
+      - name: 0.3.6 — Turf and crowd shader refinement
+        run: python3 tools/candidate_040/stages.py 036
+      - name: 0.3.7 — Quality-tier shadow budget
+        run: python3 tools/candidate_040/stages.py 037
       - name: Native regression of integrated game
         run: python3 Validar_e_Exportar.py --godot "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
       - name: Real integrated match and team uniform verification
@@ -144,6 +157,23 @@ jobs:
           mkdir -p build/body/runtime
           cp "$HOME/.local/share/godot/app_userdata/Quadra 90/runtime_032/"*.png build/body/runtime/
           test "$(find build/body/runtime -name '*.png' | wc -l)" -eq 8
+      - name: 0.4.0 — Prolonged integrated model regression
+        run: |
+          set -euo pipefail
+          cp tools/asset_lab_034/stress.gd godot/tests/stress_034.gd
+          timeout 360 "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --headless --path godot --audio-driver Dummy --script res://tests/stress_034.gd -- "$GITHUB_WORKSPACE/build/body/stress.json" 2>&1 | tee build/body/stress.log
+          grep -q STRESS_034_PASS build/body/stress.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:|STRESS_FAIL' build/body/stress.log; then exit 1; fi
+      - name: 0.4.0 — Rendered quality and memory profile
+        run: |
+          set -euo pipefail
+          cp tools/candidate_040/profile.gd godot/tests/profile_040.gd
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 360 xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/profile_040.gd 2>&1 | tee build/body/profile.log
+          grep -q CANDIDATE_040_PROFILE_PASS build/body/profile.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:|SHADER ERROR:|ObjectDB instances were leaked' build/body/profile.log; then exit 1; fi
+          mkdir -p build/body/candidate
+          cp -a "$HOME/.local/share/godot/app_userdata/Quadra 90/candidate_040/." build/body/candidate/
+          test "$(find build/body/candidate -name 'quality_*.png' | wc -l)" -eq 3
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -159,6 +189,11 @@ jobs:
             build/body/match/
             build/body/runtime-import.log
             build/body/runtime-match.log
+            build/body/tactics-035.log
+            build/body/stress.log
+            build/body/stress.json
+            build/body/profile.log
+            build/body/candidate/
             build/football/audit.log
             build/football/retarget.log
             build/football/LICENSE.md

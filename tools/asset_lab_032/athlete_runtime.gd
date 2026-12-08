@@ -29,6 +29,11 @@ func setup(id: int,shirt: Color,shorts: Color,skin: Color) -> bool:
 	add_child(instance)
 	inspect(instance)
 	if rig==null or player==null or meshes.is_empty():return false
+	for i in range(rig.get_bone_count()):
+		var name: String=rig.get_bone_name(i)
+		bone_indices[name]=i
+		if BRIDGE.has(name):bridge_indices.append(i)
+	if bridge_indices.size()!=8:return false
 	for a in ["idle","walk","jog","sprint","recover"]:
 		if not player.has_animation(a):return false
 		player.get_animation(a).loop_mode=Animation.LOOP_LINEAR if a!="recover" else Animation.LOOP_NONE
@@ -75,7 +80,7 @@ func select_kick(began: float,p: Dictionary) -> void:
 	var choices: Array[String]=["kick_01","kick_02","kick_03","kick_05"]
 	for candidate in choices:
 		player.play(candidate,0.0)
-		for marker in [.28,.34,.40,.46,.52]:
+		for marker in [.16,.22,.28,.34,.40,.46,.52,.58,.64]:
 			player.seek(marker,true)
 			var toe: Vector3=bone_point("toe1-1.R")
 			if not toe.is_finite():continue
@@ -164,6 +169,8 @@ const BRIDGE={
 	"lowerarm01.R":["forearm_r","","wrist.R"]
 }
 const BRIDGE_ACTIONS=["windup_pass","pass","receive","tackle","slide","save","collect","dive","throw","feint","pullback"]
+var bridge_indices: Array[int]=[]
+var bone_indices: Dictionary={}
 var support_joints: int=0
 var support_blend: float=0.0
 
@@ -176,12 +183,11 @@ func sync_support(support: Skeleton3D,p: Dictionary,now: float) -> void:
 	support_blend=sin(PI*progress)
 	if support_blend<.001:return
 	var align: Basis=rig.global_transform.basis.inverse()*support.global_transform.basis
-	for t in range(rig.get_bone_count()):
+	for t in bridge_indices:
 		var bone: String=rig.get_bone_name(t)
-		if not BRIDGE.has(bone):continue
 		var pair: Array=BRIDGE[bone]
 		var s: int=support.find_bone(pair[0])
-		var e: int=rig.find_bone(pair[2])
+		var e: int=cached_bone(pair[2])
 		if s<0 or e<0:continue
 		var source_dir: Vector3
 		if pair[1]=="":
@@ -205,10 +211,10 @@ var contact_before: float=-1.0
 var contact_after: float=-1.0
 var contact_applied: bool=false
 const CONTACT_RADIUS: float=.1265
-const MAX_CONTACT_SHIFT: float=.24
+const MAX_CONTACT_SHIFT: float=.40
 
 func bone_point(name: String) -> Vector3:
-	var index: int=rig.find_bone(name)
+	var index: int=cached_bone(name)
 	if index<0:return Vector3.INF
 	return rig.get_bone_global_pose(index).origin
 
@@ -227,10 +233,10 @@ func correct_low_contact(ball_world: Vector3,weight: float) -> bool:
 	if not active or not ball_world.is_finite() or weight<=0.0:return false
 	var ball: Vector3=rig.to_local(ball_world)
 	if ball.y<-.05 or ball.y>.60:return false
-	var hip: int=rig.find_bone("upperleg01.R")
-	var knee: int=rig.find_bone("lowerleg01.R")
-	var ankle: int=rig.find_bone("foot.R")
-	var toe: int=rig.find_bone("toe1-1.R")
+	var hip: int=cached_bone("upperleg01.R")
+	var knee: int=cached_bone("lowerleg01.R")
+	var ankle: int=cached_bone("foot.R")
+	var toe: int=cached_bone("toe1-1.R")
 	if mini(mini(hip,knee),mini(ankle,toe))<0:return false
 	var h: Vector3=rig.get_bone_global_pose(hip).origin
 	var k: Vector3=rig.get_bone_global_pose(knee).origin
@@ -285,12 +291,15 @@ func sync_contact(p: Dictionary,now: float) -> void:
 	contact_applied=false
 	if action_kind=="windup_shot":
 		var phase: float=clampf((now-float(p.get("pose_started",now)))/maxf(.001,float(p.get("pose_until",now))-float(p.get("pose_started",now))),0.0,1.0)
-		if phase>.55:
+		if phase>.25:
 			var held_ball: Vector3=p.get("pose_contact",Vector3.INF)
-			correct_low_contact(held_ball,smoothstep(.55,1.0,phase))
+			correct_low_contact(held_ball,smoothstep(.25,1.0,phase))
 		return
 	if action_kind!="shot":return
 	var elapsed: float=now-float(p.get("pose_started",now))
 	if elapsed<0.0 or elapsed>.085:return
 	var ball: Vector3=p.get("pose_contact",Vector3.INF)
 	correct_low_contact(ball,1.0-smoothstep(.018,.085,elapsed))
+
+func cached_bone(name: String) -> int:
+	return int(bone_indices.get(name,-1))
