@@ -20,3 +20,6 @@ Consulte docs/unity-u09a.md e docs/adr/001-engine-selection.md para a arquitetur
 
 ## Revisão U0.9 C
 Inclui o recuo ao goleiro (U0.3 F), controle independente de três toques (U0.6 B) e ciclo de dois tempos com troca de lado (U0.3 G). O relógio de diagnóstico representa 90 minutos em seis minutos de bola em jogo; sem acréscimos regulamentares. A prova de regressão no ZIP corresponde ao commit empacotado, não a uma compilação no editor Unity.
+
+## Revisão U0.9 D
+Acrescenta transferência de controle por recepção real (U0.6 C), colisão varrida da bola livre com postes/travessão (U0.3 H) e bloqueio de retomada com as mãos pelo mesmo goleiro (U0.3 I). Os relatórios exigem as três regressões. Ainda não há validação de cena no editor, emulação Unity Android ou APK Unity. Colisão com a rede, bola conduzida contra a trave e duração máxima da posse com as mãos seguem pendentes.

@@ -1,0 +1,2 @@
+## U0.9 D — revisão consolidada
+U0.6 C passed run 48086710876 (10 cases), U0.3 H passed run 48087190227 (30 cases), U0.3 I passed run 48087561092 (18 cases). Package gate requires all three markers in addition to previous regression families. No claim of native Unity build.
