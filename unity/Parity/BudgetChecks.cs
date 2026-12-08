@@ -29,6 +29,8 @@ static class BudgetChecks
         Check(q.Tier==1,"resume stall ignored");
         q.Set(2,true);
         for(int i=0;i<120;i++)q.Sample(i%8==0?.045:.012);
+        Check(q.Tier==2,"partial window must not downshift");
+        for(int i=120;i<136;i++)q.Sample(i%8==0?.045:.012);
         Check(q.Tier==1,"repeated long frames despite good average");
         q.Set(2,true);
         for(int i=0;i<180;i++)q.Sample(i==10?.045:1.0/60);
