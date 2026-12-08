@@ -8,6 +8,8 @@ on:
       - 'research_020c.py'
       - 'research_020d.py'
       - 'research_020e.py'
+      - 'research_020f.py'
+      - 'assets/fictional_head_020.json'
       - '.github/workflows/lab-020.yml'
   workflow_dispatch:
 permissions:
@@ -29,6 +31,7 @@ jobs:
           python3 research_020c.py
           python3 research_020d.py
           python3 research_020e.py
+          python3 research_020f.py
       - name: Motor Godot
         run: |
           set -euo pipefail
