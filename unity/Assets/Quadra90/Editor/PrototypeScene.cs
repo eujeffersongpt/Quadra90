@@ -74,6 +74,9 @@ namespace Quadra90.Editor
             }
             if(prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length==0)throw new InvalidOperationException("Imported athlete has no skin");
             view.ConfigureAthletes(prefab,clips);
+            var lods=new[]{AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Quadra90/Imported/Athlete_LOD1.glb"),AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Quadra90/Imported/Athlete_LOD2.glb")};
+            if(lods[0]!=null&&lods[1]!=null){SharedLodMeshes.Validate(prefab,lods);view.ConfigureLods(lods);Debug.Log("Q90_LOD_IMPORT_COMPATIBLE");}
+            else Debug.LogWarning("Q90_LOD_IMPORT_MISSING");
             Debug.Log("Q90_IMPORTED_ATHLETE_CONFIGURED clips=9");
         }
         private static Material MaterialAsset(string name,Color color,Shader shader)

@@ -16,10 +16,20 @@ namespace Quadra90.Presentation
         private AnimationClipPlayable[] playables;
         private AnimationClip[] clips;
         private int active,previous;
+        private SkinnedMeshRenderer[] skins;
+        private Mesh[][] lodMeshes;
+        private int lod;
+        public bool HasSharedLod=>lodMeshes!=null;
+        public int Lod=>lod;
+        public void SetLod(int level)
+        {
+            if(lodMeshes==null)return;level=Mathf.Clamp(level,0,2);if(level==lod)return;
+            for(int i=0;i<skins.Length;i++)skins[i].sharedMesh=lodMeshes[level][i];lod=level;
+        }
         private float blend=1,filtered;
         private int kick=-1;
         private double kickAt=-1;
-        public void Bind(GameObject prefab,AnimationClip[] library,Material shirt)
+        public void Bind(GameObject prefab,AnimationClip[] library,Material shirt,Mesh[][] sharedLods=null)
         {
             if(prefab==null||library==null||library.Length!=Names.Length)throw new ArgumentException("Athlete library missing");
             clips=library;
@@ -31,6 +41,8 @@ namespace Quadra90.Presentation
             var animRoot=visual.GetComponent<Animator>();if(animRoot==null)animRoot=visual.AddComponent<Animator>();
             animRoot.enabled=true;animRoot.applyRootMotion=false;animRoot.runtimeAnimatorController=null;animRoot.cullingMode=AnimatorCullingMode.AlwaysAnimate;
             var renderers=visual.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            skins=renderers;lodMeshes=sharedLods;
+            if(lodMeshes!=null&&lodMeshes[0].Length!=skins.Length)throw new InvalidOperationException("LOD binding mismatch");
             if(renderers.Length==0)throw new InvalidOperationException("Skinned mesh missing");
             foreach(var r in renderers)
             {

@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
-  <ItemGroup><Compile Include="../Assets/Quadra90/Core/*.cs"/><Compile Include="Program.cs"/><Compile Include="MatchChecks.cs"/><Compile Include="RulesChecks.cs"/><Compile Include="ChallengeChecks.cs"/><Compile Include="RestartChecks.cs"/><Compile Include="CameraChecks.cs"/><Compile Include="PresentationChecks.cs"/><Compile Include="TouchChecks.cs"/><Compile Include="StadiumChecks.cs"/></ItemGroup>
+  <ItemGroup><Compile Include="../Assets/Quadra90/Core/*.cs"/><Compile Include="Program.cs"/><Compile Include="MatchChecks.cs"/><Compile Include="RulesChecks.cs"/><Compile Include="ChallengeChecks.cs"/><Compile Include="RestartChecks.cs"/><Compile Include="CameraChecks.cs"/><Compile Include="PresentationChecks.cs"/><Compile Include="TouchChecks.cs"/><Compile Include="StadiumChecks.cs"/><Compile Include="BudgetChecks.cs"/></ItemGroup>
 </Project>

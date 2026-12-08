@@ -13,6 +13,14 @@ namespace Quadra90.Presentation
     {
         [SerializeField] private BroadcastCameraView broadcast;
         [SerializeField] private GameObject athletePrefab;
+        [SerializeField] private GameObject[] athleteLods;
+        private Mesh[][] lodMeshes;
+        private readonly QualityGovernor governor=new QualityGovernor();
+        private Camera renderCamera;
+        private double lodClock;
+        public bool HasAnatomicalAssets=>athletePrefab!=null&&athleteClips!=null&&athleteClips.Length==9;
+        public bool HasLodImports=>athleteLods!=null&&athleteLods.Length==2&&athleteLods[0]!=null&&athleteLods[1]!=null;
+        public void ConfigureLods(GameObject[] lods){athleteLods=lods;}
         [SerializeField] private Material standMaterial;
         [SerializeField] private Material[] crowdMaterials;
         private StadiumView stadium;
@@ -47,6 +55,8 @@ namespace Quadra90.Presentation
             if(broadcast==null||grassA==null||grassB==null||line==null||home==null||away==null||keeperHome==null||keeperAway==null||ballMaterial==null||selection==null)
             {Debug.LogError("Q90_SCENE_UNCONFIGURED");enabled=false;return;}
             Application.targetFrameRate=60;
+            renderCamera=broadcast.GetComponent<Camera>();
+            if(HasLodImports)lodMeshes=SharedLodMeshes.Validate(athletePrefab,athleteLods);
             BuildPitch();
             if(standMaterial!=null&&crowdMaterials!=null&&crowdMaterials.Length==5){stadium=gameObject.AddComponent<StadiumView>();stadium.Build(standMaterial,crowdMaterials);}
             for(int i=0;i<22;i++)
@@ -57,13 +67,14 @@ namespace Quadra90.Presentation
                 Material kit=p.Keeper?(p.Team==0?keeperHome:keeperAway):(p.Team==0?home:away);
                 if(athletePrefab!=null)
                 {
-                    motion[i]=root.gameObject.AddComponent<AthleteMotionView>();motion[i].Bind(athletePrefab,athleteClips,kit);
+                    motion[i]=root.gameObject.AddComponent<AthleteMotionView>();motion[i].Bind(athletePrefab,athleteClips,kit,lodMeshes);
                 }
                 else Primitive(PrimitiveType.Capsule,"Temporary_capsule",root,new Vector3(0,.89f,0),new Vector3(.45f,.89f,.45f),kit);
             }
             ball=Primitive(PrimitiveType.Sphere,"Ball",transform,Vector3.zero,Vector3.one*(float)(Flight.Radius*2),ballMaterial);
             marker=Primitive(PrimitiveType.Cylinder,"Controlled athlete",transform,Vector3.zero,new Vector3(.74f,.012f,.74f),selection);
             frames.Reset(match);Render(1);broadcast.Bind(match);
+            ApplyQuality();
             ready=true;
             Debug.Log("Q90_URP_PROTOTYPE_READY athletes=22");
         }
@@ -108,14 +119,32 @@ namespace Quadra90.Presentation
             pendingAction=action;pendingAim=broadcast.ControlDirection(Vector2.ClampMagnitude(screen,1));pendingPower=PlayMath.Clamp(power,0,1);return true;
         }
         public void QueueSwitch(int id){if(ready&&!paused&&id>=0&&id<11)pendingSwitch=id;}
-        public void Pause(bool value){paused=value;input=new Vec2();sprint=false;pendingAction="";pendingSwitch=-1;clock.Reset();frames.Reset(match);}
+        public void Pause(bool value){paused=value;input=new Vec2();sprint=false;pendingAction="";pendingSwitch=-1;clock.Reset();frames.Reset(match);governor.ResetWindow();}
         private void OnApplicationPause(bool value)=>Pause(value);
         private void Update()
         {
             if(!ready||paused)return;
             clock.Advance(Time.unscaledDeltaTime,Step);
             Render(clock.Alpha);
+            UpdateBudget(Time.unscaledDeltaTime);
             for(int i=0;i<22;i++)if(motion[i]!=null)motion[i].Sync(match.Players[i],match,Time.unscaledDeltaTime);
+        }
+        private void ApplyQuality()
+        {
+            if(stadium!=null)stadium.SetQuality(governor.Tier);
+            Debug.Log("Q90_QUALITY_TIER "+governor.Tier);
+        }
+        private void UpdateBudget(float dt)
+        {
+            if(governor.Sample(dt))ApplyQuality();
+            lodClock+=dt;if(lodClock<.12||renderCamera==null)return;lodClock=0;
+            for(int i=0;i<22;i++)
+            {
+                if(motion[i]==null||!motion[i].HasSharedLod)continue;
+                float depth=renderCamera.WorldToViewportPoint(athletes[i].position+Vector3.up*.89f).z;
+                double size=depth>0?RenderBudget.ProjectedHeight(depth,renderCamera.fieldOfView):0;
+                motion[i].SetLod(RenderBudget.Lod(motion[i].Lod,size,governor.Tier,i==match.User));
+            }
         }
         private void Step()
         {
