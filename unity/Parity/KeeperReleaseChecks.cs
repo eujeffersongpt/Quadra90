@@ -35,6 +35,23 @@ static class KeeperReleaseChecks
             Check(m.CanHandle(k,new Vec2(sign*48,0)),"opponent touch restores eligibility");
             m.Reset();Check(m.CanHandle(k,new Vec2(sign*48,0)),"new match clears restriction");
         }
+        foreach(string action in new[]{"pass","through"})
+        {
+            var distribution=new Match();
+            foreach(var p in distribution.Players){p.Position=new Vec2(0,p.Team==0?25:-25);p.Velocity=new Vec2();}
+            var keeper=distribution.Players[0];
+            keeper.Position=new Vec2(-48,0);keeper.Facing=new Vec2(1,0);
+            distribution.Possess(0,true);
+            Check(distribution.Switch(0),"user can control keeper holding ball");
+            Check(distribution.Stage(action,new Vec2(1,0),.6),"keeper can queue short distribution");
+            for(int i=0;i<30&&distribution.Hands;i++)distribution.Tick(new Vec2());
+            Check(keeper.Motion.Kind==MotionKind.Throw,"short distribution uses throw animation cue");
+            Check(!distribution.Hands&&distribution.Owner<0&&distribution.LastTouch==0,"throw releases possession");
+            Check(distribution.Ball.Velocity.X>0&&distribution.Ball.Vertical>0,"throw has forward flight and lift");
+            long cursor=0;
+            Check(distribution.Sounds.Read(ref cursor,out var cue)&&cue.Kind==SoundKind.Throw,"throw emits distribution audio cue");
+            Check(!distribution.CanHandle(0,keeper.Position),"keeper cannot rehandle own distribution");
+        }
         Console.WriteLine($"KEEPER_RELEASE_U03I_PASS cases={cases}");
     }
 }

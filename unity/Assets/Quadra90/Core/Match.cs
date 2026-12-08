@@ -356,6 +356,14 @@ namespace Quadra90.Core
                 var plan=PassPlanner.Select(Players,id,Ball.Position,d,speed,action=="through",true);
                 if(plan.Valid)d=(plan.Target-Ball.Position).Normalized;
             }
+            // A short distribution from the keeper's hands is a throw, not a ground kick.
+            // Keep punts and all foot-controlled passes on their existing path.
+            if(Hands&&(action=="pass"||action=="through"))
+            {
+                Emit(p,MotionKind.Throw,.42,windup);
+                Launch(id,d*speed,1.8+1.3*power,blocksHandling:false);
+                return;
+            }
             double lift=shot?PlayMath.ShotLift(Math.Max(1,Math.Abs(p.AttackSign*HalfLength-Ball.Position.X)),speed,.28+1.57*power):action=="loft"?4.5+2*power:0;
             Emit(p,shot?MotionKind.Shoot:action=="loft"?MotionKind.Loft:action=="through"?MotionKind.Through:MotionKind.Pass,shot?.48:.30,windup);
             Launch(id,d*speed,lift,blocksHandling:!Hands);
