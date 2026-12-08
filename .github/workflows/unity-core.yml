@@ -1,0 +1,72 @@
+name: Quadra 90 - Unity core parity U0.1
+on:
+  push:
+    branches: ['research/engine-unity6-urp']
+    paths: ['unity/**','.github/workflows/unity-core.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Materializar revisão estável e experimental
+        run: |
+          set -euo pipefail
+          if [ ! -f godot/project.godot ]; then unzip -q Quadra_90_0.1.5_Preparacao_Android.zip; fi
+          python3 visual_016.py
+          python3 visual_017.py
+          python3 research_020.py
+          python3 research_020b.py
+          python3 research_020c.py
+          python3 research_020d.py
+          python3 research_020e.py
+          python3 research_020f.py
+          python3 research_020g.py
+          python3 research_021.py
+          python3 research_021b.py
+          python3 research_022.py
+          python3 research_022b.py
+          python3 research_022c.py
+          python3 research_023.py
+          python3 research_024_025.py
+          python3 research_026_028.py
+          python3 research_029_030.py
+          python3 research_030b.py
+          python3 research_030c.py
+          python3 research_030d.py
+          python3 research_030e.py
+      - name: Motor Godot
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Apply approved tactical patch of Godot 0.4.0
+        run: python3 tools/candidate_040/stages.py 035
+      - name: Generate numerical oracle from actual Godot implementation
+        run: |
+          set -euo pipefail
+          mkdir -p build/unity
+          cp unity/Parity/oracle.gd godot/tests/unity_oracle.gd
+          "$GODOT_BIN" --headless --path godot --script res://tests/unity_oracle.gd -- "$GITHUB_WORKSPACE/build/unity/oracle.json" 2>&1 | tee build/unity/oracle.log
+          grep -q GODOT_ORACLE_PASS build/unity/oracle.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:' build/unity/oracle.log; then exit 1; fi
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build and compare engine-independent C# core
+        run: |
+          set -euo pipefail
+          dotnet run --project unity/Parity/Parity.csproj -c Release -- "$GITHUB_WORKSPACE/build/unity/oracle.json" | tee build/unity/parity.log
+          grep -q UNITY_CORE_PARITY_PASS build/unity/parity.log
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: Quadra90-U01-parity
+          path: build/unity/
+          if-no-files-found: warn
