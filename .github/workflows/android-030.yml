@@ -13,7 +13,7 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - name: Conferir aprovação explícita do candidato
@@ -61,6 +61,7 @@ jobs:
           python3 research_029_030.py
           python3 research_030b.py
           python3 research_030c.py
+          python3 research_030d.py
       - name: Identificar candidato Android
         run: python3 release_030.py
       - uses: actions/setup-java@v5
@@ -126,6 +127,23 @@ jobs:
           if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/avatar_020.log; then exit 1; fi
           grep -q 'TOTAL 6/6' build/logs/avatar_020.log
           cp "$HOME/.local/share/godot/app_userdata/Quadra 90/avatar_020/atleta.png" build/visual/
+      - name: Sequência de movimento renderizada
+        run: |
+          set -euo pipefail
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/motion_030d.gd 2>&1 | tee build/logs/motion_030d.log
+          grep -q 'TOTAL 1/1' build/logs/motion_030d.log
+          if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/motion_030d.log; then exit 1; fi
+          mkdir -p build/motion
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/motion_030d/"*.png build/motion/
+          test "$(find build/motion -name 'frame_*.png' | wc -l)" -eq 48
+          ffmpeg -v error -y -framerate 12 -i build/motion/frame_%03d.png -c:v libx264 -pix_fmt yuv420p build/visual/motion_030d.mp4
+      - name: Auditoria de memória específica
+        run: |
+          set -euo pipefail
+          for name in native_022c native_030c; do
+            "$GODOT_BIN" --headless --verbose --path godot --audio-driver Dummy --script "res://tests/$name.gd" > "build/logs/$name-verbose.txt" 2>&1
+            if grep -E 'Leaked instance:|ObjectDB instances were leaked|SCRIPT ERROR:|^ERROR:' "build/logs/$name-verbose.txt"; then exit 1; fi
+          done
       - name: Exportar candidato após aprovação nativa e gráfica
         run: python3 Validar_e_Exportar.py --godot "$GODOT_BIN" --export-android
       - name: Preservar capturas reais
@@ -145,6 +163,19 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" > build/logs/apk_badging.txt
           grep -F "name='com.quadra90.prototype.test030'" build/logs/apk_badging.txt
           grep -F "versionName='0.3.0'" build/logs/apk_badging.txt
+      - name: Emular o mesmo APK Android API 35
+        run: bash tools/android_smoke_030.sh
+      - name: Preservar evidência do emulador
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Quadra90-0.3.0-emulador
+          path: |
+            build/visual/android-*.png
+            build/logs/android-*.txt
+            build/logs/emulator.txt
+          if-no-files-found: warn
+          retention-days: 14
       - name: Disponibilizar APK de teste
         uses: actions/upload-artifact@v5
         with:

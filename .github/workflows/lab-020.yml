@@ -21,6 +21,7 @@ on:
       - 'research_029_030.py'
       - 'research_030b.py'
       - 'research_030c.py'
+      - 'research_030d.py'
       - 'assets/fictional_head_020.json'
       - '.github/workflows/lab-020.yml'
   workflow_dispatch:
@@ -56,6 +57,7 @@ jobs:
           python3 research_029_030.py
           python3 research_030b.py
           python3 research_030c.py
+          python3 research_030d.py
       - name: Motor Godot
         run: |
           set -euo pipefail
@@ -94,6 +96,16 @@ jobs:
           if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/avatar_020.log; then exit 1; fi
           grep -q 'TOTAL 6/6' build/logs/avatar_020.log
           cp "$HOME/.local/share/godot/app_userdata/Quadra 90/avatar_020/atleta.png" build/visual/
+      - name: Sequência de movimento renderizada
+        run: |
+          set -euo pipefail
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/motion_030d.gd 2>&1 | tee build/logs/motion_030d.log
+          grep -q 'TOTAL 1/1' build/logs/motion_030d.log
+          if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/motion_030d.log; then exit 1; fi
+          mkdir -p build/motion
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/motion_030d/"*.png build/motion/
+          test "$(find build/motion -name 'frame_*.png' | wc -l)" -eq 48
+          ffmpeg -v error -y -framerate 12 -i build/motion/frame_%03d.png -c:v libx264 -pix_fmt yuv420p build/visual/motion_030d.mp4
       - uses: actions/upload-artifact@v5
         if: always()
         with:
