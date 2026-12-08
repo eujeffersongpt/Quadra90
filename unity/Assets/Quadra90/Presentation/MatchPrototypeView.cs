@@ -26,6 +26,7 @@ namespace Quadra90.Presentation
         private StadiumView stadium;
         private MatchAudioView audioView;
         public bool AudioReady=>audioView!=null&&audioView.Ready;
+        public int AudioEventsPlayed=>audioView==null?0:audioView.Played;
         public void ConfigureStadium(Material concrete,Material[] crowd){standMaterial=concrete;crowdMaterials=crowd;}
         [SerializeField] private AnimationClip[] athleteClips;
         private readonly AthleteMotionView[] motion=new AthleteMotionView[22];

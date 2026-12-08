@@ -20,10 +20,19 @@ namespace Quadra90.Editor
     public static class AndroidDiagnostic
     {
         private const string Scene="Assets/Quadra90/Generated/DiagnosticMatch.unity";
-        private const string Running="Q90SmokeRunning", Errors="Q90SmokeErrors", Proof="Q90SmokeProof";
+        private const string Running="Q90SmokeRunning", Errors="Q90SmokeErrors", Proof="Q90SmokeProof", AutoExport="Q90AutoExport";
         private static double started;
         private static long ticks;
-        private static int frames, commands, offscreen;
+        private static int frames, commands, offscreen, confirmedShots;
+        private static long lastQueuedTick;
+        private static readonly long[] seenShots=new long[22];
+        [Serializable] private sealed class SmokeEvidence
+        {
+            public bool passed;
+            public string unityVersion,graphicsDevice,reason,fingerprint;
+            public long ticks;
+            public int frames,queuedCommands,confirmedShots,audioEvents,offscreenBallFrames,errors;
+        }
         private static MatchPrototypeView view;
         private static Camera camera;
         private static Transform ball;
@@ -35,10 +44,10 @@ namespace Quadra90.Editor
         private static string Fingerprint()
         {
             var sb=new StringBuilder(AssetDatabase.GetAssetDependencyHash(Scene).ToString());
-            string[] roots={"Assets/Quadra90","Packages","ProjectSettings"};
+            string[] roots={"Assets","Packages","ProjectSettings"};
             foreach(string root in roots)
                 foreach(string f in Directory.GetFiles(root,"*",SearchOption.AllDirectories).OrderBy(x=>x,StringComparer.Ordinal))
-                    if(f.EndsWith(".cs")||f.EndsWith(".json")||f.EndsWith(".asset")||f.EndsWith(".glb")||f.EndsWith(".unity")||f.EndsWith(".mat"))
+                    if(!f.EndsWith(".DS_Store",StringComparison.OrdinalIgnoreCase)&&!f.EndsWith("Thumbs.db",StringComparison.OrdinalIgnoreCase))
                     {
                         using(var sha=SHA256.Create())sb.Append(f).Append(Convert.ToBase64String(sha.ComputeHash(File.ReadAllBytes(f))));
                     }
@@ -76,6 +85,21 @@ namespace Quadra90.Editor
             foreach(string path in new[]{"Athlete.glb","Athlete_LOD1.glb","Athlete_LOD2.glb"})
                 if(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Quadra90/Imported/"+path)==null)throw new InvalidOperationException("Missing imported "+path);
         }
+        // Explicit request; never called by project import.
+        [MenuItem("Quadra 90/Android/4 - Smoke and export diagnostic APK")]
+        public static void RunPipeline()
+        {
+            if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Stop Play Mode");
+            SessionState.SetBool(AutoExport,false);
+            Configure();Preflight();
+            try
+            {
+                SessionState.SetBool(AutoExport,true);
+                StartSmoke();
+                if(!SessionState.GetBool(Running,false))SessionState.SetBool(AutoExport,false);
+            }
+            catch{SessionState.SetBool(AutoExport,false);throw;}
+        }
         [MenuItem("Quadra 90/Android/2 - Run editor smoke")]
         public static void StartSmoke()
         {
@@ -97,26 +121,53 @@ namespace Quadra90.Editor
         {
             if(state==PlayModeStateChange.EnteredPlayMode&&SessionState.GetBool(Running,false))
             {
-                started=EditorApplication.timeSinceStartup;ticks=0;frames=0;commands=0;offscreen=0;view=null;camera=null;ball=null;
+                started=EditorApplication.timeSinceStartup;ticks=0;frames=0;commands=0;offscreen=0;confirmedShots=0;lastQueuedTick=-37;
+                Array.Clear(seenShots,0,seenShots.Length);view=null;camera=null;ball=null;
                 EditorApplication.update-=Probe;EditorApplication.update+=Probe;
             }
             else if(state==PlayModeStateChange.ExitingPlayMode)
             {
                 EditorApplication.update-=Probe;
+                // Manual exit before the smoke completes must not export.
+                if(SessionState.GetBool(Running,false))
+                {
+                    SessionState.EraseString(Proof);
+                    SessionState.SetBool(AutoExport,false);
+                }
                 SessionState.SetBool(Running,false);
+            }
+            else if(state==PlayModeStateChange.EnteredEditMode&&SessionState.GetBool(AutoExport,false))
+            {
+                SessionState.SetBool(AutoExport,false);
+                if(!string.IsNullOrEmpty(SessionState.GetString(Proof,"")))
+                    EditorApplication.delayCall+=()=>{try{Export();}catch(Exception e){Debug.LogException(e);}};
             }
         }
         private static void Finish(bool ok,string reason)
         {
             EditorApplication.update-=Probe;
             SessionState.SetBool(Running,false);
-            if(ok)
+            SessionState.EraseString(Proof);
+            try
             {
-                SessionState.SetString(Proof,Fingerprint());
-                Debug.Log($"Q90_EDITOR_SMOKE_PASS ticks={ticks} frames={frames} commands={commands} {reason}");
+                string fingerprint=ok?Fingerprint():"";
+                var evidence=new SmokeEvidence{
+                    passed=ok,unityVersion=Application.unityVersion,graphicsDevice=SystemInfo.graphicsDeviceName,
+                    reason=reason,fingerprint=fingerprint,ticks=ticks,frames=frames,queuedCommands=commands,
+                    confirmedShots=confirmedShots,audioEvents=view==null?0:view.AudioEventsPlayed,
+                    offscreenBallFrames=offscreen,errors=SessionState.GetInt(Errors,0)
+                };
+                Directory.CreateDirectory("NativeEvidence");
+                File.WriteAllText("NativeEvidence/editor-smoke.json",JsonUtility.ToJson(evidence,true));
+                if(ok)
+                {
+                    SessionState.SetString(Proof,fingerprint);
+                    Debug.Log($"Q90_EDITOR_SMOKE_PASS ticks={ticks} frames={frames} commands={commands} confirmed_shots={confirmedShots} audio_events={evidence.audioEvents} {reason}");
+                }
+                else {SessionState.SetBool(AutoExport,false);Debug.LogError("Q90_EDITOR_SMOKE_FAIL "+reason);}
             }
-            else {SessionState.EraseString(Proof);Debug.LogError("Q90_EDITOR_SMOKE_FAIL "+reason);}
-            EditorApplication.isPlaying=false;
+            catch(Exception e){SessionState.EraseString(Proof);SessionState.SetBool(AutoExport,false);Debug.LogException(e);}
+            finally{EditorApplication.isPlaying=false;}
         }
         private static void Probe()
         {
@@ -129,17 +180,24 @@ namespace Quadra90.Editor
                 if(view==null||!view.Ready){view=null;return;}
                 var input=view.GetComponent<MobileMatchInput>();if(input!=null)input.enabled=false;
                 var motion=view.GetComponentsInChildren<AthleteMotionView>(true);
-                if(motion.Length!=22||motion.Any(x=>!x.HasSharedLod||!x.HasAnimationGraph)){Finish(false,"22 skinned rigs with shared LOD not bound");return;}
+                if(!view.AudioReady||motion.Length!=22||motion.Any(x=>!x.HasSharedLod||!x.HasAnimationGraph)){Finish(false,"22 skinned rigs with shared LOD not bound");return;}
                 camera=Camera.main;ball=view.transform.Find("Ball");
                 if(camera==null||ball==null){Finish(false,"missing camera/ball");return;}
             }
             ticks=view.Model.TickNumber;
             frames++;
             view.SetIntent(ticks<140?Vector2.right:ticks<300?Vector2.up:Vector2.left,ticks<140);
-            if(view.Model.Owner==view.Model.User&&!view.Model.Buffer.Pending&&ticks%37==0&&view.QueueAction("shoot",Vector2.right,.65))commands++;
+            if(view.Model.Owner==view.Model.User&&!view.Model.Buffer.Pending&&ticks-lastQueuedTick>=37&&view.QueueAction("shoot",Vector2.right,.65))
+            {commands++;lastQueuedTick=ticks;}
+            for(int id=0;id<11;id++)
+            {
+                var cue=view.Model.Players[id].Motion;
+                if(cue.Kind==Quadra90.Core.MotionKind.Shoot&&cue.Sequence>seenShots[id])
+                {seenShots[id]=cue.Sequence;confirmedShots++;}
+            }
             var projected=camera.WorldToViewportPoint(ball.position);
             if(projected.z<=0||projected.x<0||projected.x>1||projected.y<0||projected.y>1)offscreen++;
-            if(ticks>=600)Finish(commands>0&&frames>30&&offscreen==0,"offscreen_ball_frames="+offscreen);
+            if(ticks>=600)Finish(commands>0&&confirmedShots>0&&view.AudioEventsPlayed>0&&frames>30&&offscreen==0,"offscreen_ball_frames="+offscreen);
         }
         [MenuItem("Quadra 90/Android/3 - Export verified diagnostic APK")]
         public static void Export()
