@@ -221,6 +221,14 @@ namespace Quadra90.Core
                 Buffer.Acknowledge(true);
             }
             int[] press={Closest(0),Closest(1)};
+            int cover=-1;
+            Vec2 coverTarget=new Vec2();
+            if(Owner>=0&&!Hands)
+            {
+                int defending=1-Players[Owner].Team;
+                coverTarget=ClampField(Ball.Position-new Vec2(AttackSign(defending)*5,PlayMath.Clamp(Ball.Position.Y*.2,-3,3)));
+                cover=DefensiveCover(defending,press[defending],coverTarget);
+            }
             for(int i=0;i<22;i++)
             {
                 Athlete p=Players[i];
@@ -232,6 +240,7 @@ namespace Quadra90.Core
                     if(p.Keeper)target=KeeperSetPoint(p.AttackSign,Ball.Position,Owner>=0&&Players[Owner].Team!=p.Team);
                     else if(i==Owner)target=ClampField(p.Position+new Vec2(p.AttackSign*10,0));
                     else if(i==press[p.Team]&&(Owner<0||Players[Owner].Team!=p.Team))target=Ball.Position;
+                    else if(i==cover)target=coverTarget;
                     else target=ClampField(p.Home+(Ball.Position-p.Home)*.13);
                     Vec2 d=target-p.Position;desired=d.Length>.25?d.Normalized:new Vec2();
                 }
@@ -358,6 +367,22 @@ namespace Quadra90.Core
                 forward=Math.Min(forward+3.2*central*pressure,limit);
             }
             return new Vec2(goal+attackSign*forward,lateral);
+        }
+        // One second defender screens the lane, without dragging the full line out of shape.
+        internal int DefensiveCover(int team,int presser,Vec2 target)
+        {
+            int best=-1;
+            double cost=double.PositiveInfinity;
+            for(int i=team*11+1;i<team*11+11;i++)
+            {
+                if(i==presser||i==User)continue;
+                Athlete p=Players[i];
+                double ready=Math.Max(p.Ready,p.SlideUntil);
+                if(ready-Time>.25||(p.Position-target).Length>13)continue;
+                double arrival=PlayMath.Arrival(p.Position,p.Velocity,target,1,p.Stamina,ready,Time);
+                if(arrival<cost){cost=arrival;best=i;}
+            }
+            return best;
         }
         private int Closest(int team)
         {

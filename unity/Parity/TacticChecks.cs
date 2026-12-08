@@ -32,6 +32,26 @@ static class TacticChecks
         ai.Possess(17);
         for(int i=0;i<40&&c.Motion.Kind==MotionKind.None;i++)ai.Tick(new Vec2());
         Check(c.Motion.Kind==MotionKind.Pass,"AI chooses pass outside shooting range");
+        foreach(int team in new[]{0,1})
+        {
+            var shell=new Match();
+            int first=team*11, presser=first+6, unavailable=first+7, cover=first+8;
+            int carrier=(1-team)*11+6;
+            double side=shell.AttackSign(team);
+            Vec2 spot=Match.ClampField(new Vec2(-5*side,0));
+            foreach(var actor in shell.Players){actor.Position=new Vec2(0,actor.Team==0?27:-27);actor.Velocity=new Vec2();}
+            shell.Players[carrier].Position=new Vec2();shell.Possess(carrier);
+            shell.Players[first].Position=spot;
+            shell.Players[presser].Position=new Vec2(-side,0);
+            shell.Players[unavailable].Position=spot;shell.Players[unavailable].SlideUntil=1;
+            shell.Players[cover].Position=new Vec2(-5*side,4);
+            Check(shell.DefensiveCover(team,presser,spot)==cover,"cover excludes keeper, presser and recovering athlete");
+            double distance=(shell.Players[cover].Position-spot).Length;
+            shell.Tick(new Vec2());
+            Check((shell.Players[cover].Position-spot).Length<distance,"support defender moves into the lane during play");
+            shell.Players[cover].Position=new Vec2(0,26);
+            Check(shell.DefensiveCover(team,presser,spot)==-1,"no distant defender pulled out of shape");
+        }
         Console.WriteLine($"TACTICS_U03E_PASS cases={cases}");
     }
 }
