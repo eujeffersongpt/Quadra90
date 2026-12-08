@@ -239,8 +239,14 @@ namespace Quadra90.Core
                 Vec2 targetVelocity=desired*(top*(.72+.28*p.Stamina));
                 Vec2 dv=targetVelocity-p.Velocity;
                 p.Velocity+=dv.Limit((desired.Length<.01?17.5:13.0*(.75+.25*p.Stamina))*Flight.Step);
+                Vec2 nextPosition=p.Position+p.Velocity*Flight.Step;
+                p.Position=ClampField(nextPosition);
+                // Remove speed into a field boundary without braking along it.
+                // Otherwise backing away first pays off velocity that never moved the player.
+                p.Velocity=new Vec2(
+                    nextPosition.X!=p.Position.X?0:p.Velocity.X,
+                    nextPosition.Y!=p.Position.Y?0:p.Velocity.Y);
                 if(p.Velocity.Length>.12)p.Facing=p.Velocity.Normalized;
-                p.Position=ClampField(p.Position+p.Velocity*Flight.Step);
                 p.Stamina=PlayMath.Clamp(p.Stamina+(i==User&&sprint&&desired.Length>.5?-.055:.022)*Flight.Step,0,1);
             }
             if(Owner>=0)

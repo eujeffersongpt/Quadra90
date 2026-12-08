@@ -44,6 +44,30 @@ static class SelectionChecks
         t.Down(1,t.Center(3),0);t.Down(2,t.Center(1),0);
         t.CancelAction();
         Check(t.Sprint&&t.Held==MobileAction.None&&t.Up(2,t.Center(1),.5,false).Action==MobileAction.None,"cancel stale action preserve sprint");
+        foreach(int side in new[]{-1,1})
+        {
+            var edge=new Match();
+            var runner=edge.Players[edge.User];
+            runner.Position=Match.ClampField(new Vec2(0,side*Match.HalfWidth));
+            runner.Velocity=new Vec2(3,side*5);
+            var touchline=runner.Position.Y;
+            edge.Tick(new Vec2(1,side),true);
+            Check(runner.Position.Y==touchline&&runner.Velocity.Y==0,"touchline cancels outward speed");
+            Check(runner.Position.X>0&&runner.Velocity.X>2,"touchline preserves tangential movement");
+            edge.Tick(new Vec2(0,-side));
+            Check((runner.Position.Y-touchline)*side<0,"can turn inward on the next frame");
+
+            var goalLine=new Match();
+            runner=goalLine.Players[goalLine.User];
+            runner.Position=Match.ClampField(new Vec2(side*Match.HalfLength,12));
+            runner.Velocity=new Vec2(side*5,3);
+            var boundary=runner.Position.X;
+            goalLine.Tick(new Vec2(side,1),true);
+            Check(runner.Position.X==boundary&&runner.Velocity.X==0,"goal line cancels outward speed");
+            Check(runner.Position.Y>12&&runner.Velocity.Y>2,"goal line preserves tangential movement");
+            goalLine.Tick(new Vec2(-side,0));
+            Check((runner.Position.X-boundary)*side<0,"can turn away from the goal line immediately");
+        }
         Console.WriteLine($"SELECTION_U06C_PASS cases={cases}");
     }
 }
