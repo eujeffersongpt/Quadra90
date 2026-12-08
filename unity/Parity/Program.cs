@@ -87,6 +87,7 @@ static class Program
         BudgetChecks.Run();
         MotionChecks.Run();
         FootChecks.Run();
+        TacticChecks.Run();
         Console.WriteLine("UNITY_CORE_PARITY_PASS");
     }
 }

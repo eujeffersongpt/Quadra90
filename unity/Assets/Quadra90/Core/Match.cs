@@ -35,7 +35,7 @@ namespace Quadra90.Core
         public RestartKind Restart{get;private set;}
         public int RestartTeam{get;private set;}
         public Vec2 RestartSpot{get;private set;}
-        private double nextTouch,lockedUntil,phaseUntil;
+        private double nextTouch,lockedUntil,phaseUntil,possessedAt;
         private int locked=-1;
         private uint offsideMask;
         private int directRestartTaker=-1;
@@ -61,7 +61,7 @@ namespace Quadra90.Core
         public void Possess(int id,bool hands=false)
         {
             if(id<0||id>=22||hands&&!Players[id].Keeper)throw new ArgumentException("Invalid possession");
-            Owner=id;LastTouch=id;Hands=hands;nextTouch=Time;offsideMask=0;
+            Owner=id;LastTouch=id;Hands=hands;nextTouch=Time;possessedAt=Time;offsideMask=0;
             if(directRestartTaker!=id)directRestartTaker=-1;
             if(restrictedTaker!=id){restrictedTaker=-1;restrictedTeam=-1;}
             Athlete p=Players[id];
@@ -129,7 +129,7 @@ namespace Quadra90.Core
             var action=Buffer.Advance(Time,User,Owner,true,false);
             if(action==KickPhase.Release && Owner==User)
             {
-                Strike(User,Buffer.Action,Buffer.Aim,Buffer.Power,Buffer.FirstTouch?.06:Buffer.Action=="shoot"?.12:.075);
+                Strike(User,Buffer.Action,Buffer.Aim,Buffer.Power,Buffer.FirstTouch?.06:Buffer.Action=="shoot"?.12:.075,assist:true);
                 Buffer.Acknowledge(true);
             }
             int[] press={Closest(0),Closest(1)};
@@ -166,9 +166,20 @@ namespace Quadra90.Core
                     {Ball.Velocity=(p.Velocity+(anchor-Ball.Position)*5.5).Limit(10.5);nextTouch=Time+(.25-.12*PlayMath.Clamp(p.Velocity.Length/7.7,0,1));}
                     Ball.Velocity=Ball.Velocity.Brake(2.2*Flight.Step);Ball.Position+=Ball.Velocity*Flight.Step;Ball.Height=Flight.Radius;
                 }
-                if(Owner>=11&&!Hands&&Time>=p.Ready&&Math.Abs(p.Position.X)>30)
+                if(Owner>=11&&!Hands&&Time>=p.Ready&&PassPlanner.ShotRange(p.Team,p.Position))
                 {Strike(Owner,"shoot",new Vec2(-HalfLength,0)-Ball.Position,.65);p.Ready=Time+.8;}
-                else if(Owner>=11&&Hands&&Time>=p.Ready){Strike(Owner,"pass",new Vec2(-1,0),.65);p.Ready=Time+.8;}
+                else if(Owner>=11&&Hands&&Time>=p.Ready)
+                {
+                    var outlet=PassPlanner.Select(Players,p.Id,Ball.Position,p.Facing,17.6,false,false);
+                    Strike(p.Id,outlet.Valid?"pass":"loft",outlet.Valid?outlet.Target-Ball.Position:new Vec2(-1,0),.8);p.Ready=Time+.8;
+                }
+                else if(Owner>=11&&!Hands&&Time>=p.Ready&&Time-possessedAt>.24)
+                {
+                    var outlet=PassPlanner.Select(Players,p.Id,Ball.Position,p.Facing,17.6,false,false);
+                    if(outlet.Valid&&(outlet.Target.X-p.Position.X)*-1>3&&outlet.Clearance>1.1)
+                    {Strike(p.Id,"pass",outlet.Target-Ball.Position,.8);p.Ready=Time+.8;}
+                    else p.Ready=Time+.25;
+                }
                 else if(Owner>=0&&!Hands)
                 {
                     // Conservative standing interception only; foul rules pending.
@@ -226,12 +237,17 @@ namespace Quadra90.Core
             {Athlete p=Players[i];double c=PlayMath.Arrival(p.Position,p.Velocity,Ball.Position,1,p.Stamina,p.Ready,Time);if(c<cost){cost=c;best=i;}}
             return best;
         }
-        private void Strike(int id,string action,Vec2 aim,double power,double windup=0)
+        private void Strike(int id,string action,Vec2 aim,double power,double windup=0,bool assist=false)
         {
             Athlete p=Players[id];Vec2 d=aim.Length>.01?aim.Normalized:p.Facing;
             bool shot=action=="shoot";
             if(shot)d=d.Rotate(ActionMath.StrikeError(p.Facing,d,p.Stamina));
             double speed=shot?16+14*power:8+12*power;
+            if(assist&&(action=="pass"||action=="through"))
+            {
+                var plan=PassPlanner.Select(Players,id,Ball.Position,d,speed,action=="through",true);
+                if(plan.Valid)d=(plan.Target-Ball.Position).Normalized;
+            }
             double lift=shot?PlayMath.ShotLift(Math.Max(1,Math.Abs((p.Team==0?HalfLength:-HalfLength)-Ball.Position.X)),speed,.28+1.57*power):action=="loft"?4.5+2*power:0;
             Emit(p,shot?MotionKind.Shoot:action=="loft"?MotionKind.Loft:action=="through"?MotionKind.Through:MotionKind.Pass,shot?.48:.30,windup);
             Launch(id,d*speed,lift);
