@@ -12,6 +12,9 @@ var athlete_id: int=-1
 var football_enabled: bool=false
 var shot_started: float=-1.0
 var shot_clip: String=""
+var windup_started: float=-1.0
+var last_motion_time: float=-1.0
+var last_action: String=""
 func inspect(n: Node) -> void:
 	if n is Skeleton3D:rig=n
 	if n is AnimationPlayer:player=n
@@ -48,19 +51,43 @@ func setup(id: int,shirt: Color,shorts: Color,skin: Color) -> bool:
 	player.advance(0.0)
 	active=true
 	return true
-func sync_motion(speed: float,dt: float,p: Dictionary,now: float) -> void:
+func choose_kick(began: float) -> String:
+	var choices: Array[String]=["kick_01","kick_02","kick_03","kick_05"]
+	return choices[posmod(athlete_id+roundi(began*60.0),choices.size())]
+
+func sync_motion(speed: float,dt: float,p: Dictionary,now: float,has_ball: bool=true) -> void:
 	if not active:return
 	speed_filtered=move_toward(speed_filtered,maxf(speed,0.0),maxf(dt,0.0)*24.0)
 	action_kind=str(p.get("pose","")) if now<float(p.get("pose_until",0.0)) else ""
-	# Ball release remains authoritative in the current simulation. Start at the
-	# recorded swing proxy and use only follow-through until contact scheduling exists.
+	if now<last_motion_time:
+		last_action=""
+		windup_started=-1.0
+		shot_started=-1.0
+		shot_clip=""
+	last_motion_time=now
+	if action_kind=="windup_shot" and not has_ball:action_kind=""
+	var prior: String=last_action
+	last_action=action_kind
+	# Drive presentation from the existing gameplay preparation deadline.
+	# The .40-second marker is the motion-source foot-speed proxy, not measured ball impact.
+	if football_enabled and action_kind=="windup_shot":
+		var began: float=float(p.get("pose_started",now))
+		if windup_started!=began or prior!="windup_shot":
+			windup_started=began
+			shot_clip=choose_kick(began)
+			player.play(shot_clip,0.0)
+			current_clip=shot_clip
+		var progress: float=clampf((now-began)/maxf(.001,float(p.get("pose_until",now))-began),0.0,1.0)
+		player.speed_scale=1.0
+		player.seek(.40*progress,true)
+		return
 	if football_enabled and action_kind=="shot":
 		var began: float=float(p.get("pose_started",now))
-		if shot_started!=began:
+		if shot_started!=began or prior!="shot":
 			shot_started=began
-			var choices: Array[String]=["kick_01","kick_02","kick_03","kick_05"]
-			shot_clip=choices[posmod(athlete_id+roundi(began*60.0),choices.size())]
-			player.play(shot_clip,0.0)
+			if prior!="windup_shot" or shot_clip.is_empty():
+				shot_clip=choose_kick(began)
+				player.play(shot_clip,0.0)
 			current_clip=shot_clip
 		var elapsed: float=maxf(0.0,now-began)
 		var duration: float=maxf(.001,float(p.get("pose_until",now))-began)

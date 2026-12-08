@@ -40,6 +40,40 @@ func run() -> void:
 		a.sync_motion(0.0,.016,{"pose":"","pose_until":0.0},began+.5)
 		synthetic_ok=synthetic_ok and not a.current_clip.begins_with("kick_")
 	ok=ok and synthetic_ok and football_clips.size()==4
+	# Exercise the real input buffer, not just a synthetic action dictionary.
+	game.start_scene(3)
+	m.possess(m.user)
+	var id: int=m.user
+	var cmd: Dictionary={"action":"shoot","aim":Vector2.RIGHT,"power":.6,"queued_usec":Time.get_ticks_usec(),"height":-1.0}
+	var a=view.parts[id].athlete032
+	var staged: bool=game.stage_kick(cmd)
+	game.advance_kick()
+	view.sync(m,Model.STEP)
+	var first_clip: String=a.current_clip
+	var first_position: float=a.player.current_animation_position
+	var windup_ok: bool=staged and m.ball.owner==id and a.action_kind=="windup_shot" and first_clip.begins_with("kick_")
+	m.time+=.05
+	game.advance_kick()
+	view.sync(m,Model.STEP)
+	windup_ok=windup_ok and m.ball.owner==id and a.player.current_animation_position>first_position and a.player.current_animation_position<.40
+	m.time+=.09
+	game.advance_kick()
+	view.sync(m,Model.STEP)
+	var release_ok: bool=m.ball.owner<0 and game.prepared_kick.is_empty() and a.action_kind=="shot" and a.current_clip==first_clip and absf(a.player.current_animation_position-.40)<.03
+	game.start_scene(3)
+	m.possess(m.user)
+	id=m.user
+	a=view.parts[id].athlete032
+	var cancel_ok: bool=game.stage_kick(cmd)
+	game.advance_kick()
+	view.sync(m,Model.STEP)
+	m.possess(12)
+	game.advance_kick()
+	view.sync(m,Model.STEP)
+	cancel_ok=cancel_ok and m.ball.owner==12 and game.prepared_kick.is_empty() and not a.current_clip.begins_with("kick_")
+	ok=ok and windup_ok and release_ok and cancel_ok
+	print("KICK_TIMELINE windup=",windup_ok," release=",release_ok," cancel=",cancel_ok)
+	game.start_scene(3)
 	DirAccess.make_dir_recursive_absolute("user://runtime_032")
 	for i in range(360):
 		m.intent=Vector2.RIGHT if i<100 else (Vector2.DOWN if i<210 else (Vector2.LEFT if i<300 else Vector2.ZERO))
