@@ -37,6 +37,7 @@ static class MatchChecks
         Check(ticks==21600&&accepted>4&&playing>1000,"stress coverage");
         RulesChecks.Run();
         ChallengeChecks.Run();
+        RestartChecks.Run();
         Console.WriteLine($"MATCH_U03_PASS ticks={ticks} accepted={accepted} active={playing} stoppage={restarts}");
     }
 }

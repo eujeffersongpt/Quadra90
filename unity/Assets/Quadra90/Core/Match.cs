@@ -38,13 +38,18 @@ namespace Quadra90.Core
         private int locked=-1;
         private uint offsideMask;
         private int directRestartTaker=-1;
+        public int RestartTaker{get;private set;}=-1;
+        public bool RestartReady=>Phase==MatchPhase.Restart&&Time>=phaseUntil;
+        private int restrictedTaker=-1;
+        private RestartKind restrictedKind;
+        private int restrictedTeam=-1;
         public bool IsOffsideCandidate(int id)=>id>=0&&id<22&&(offsideMask&(1u<<id))!=0;
         public Match(){Reset();}
         public void Reset()
         {
             Vec2[] formation={new Vec2(-48,0),new Vec2(-32,-23),new Vec2(-34,-8),new Vec2(-34,8),new Vec2(-32,23),new Vec2(-13,-20),new Vec2(-16,0),new Vec2(-13,20),new Vec2(4,-19),new Vec2(4,19),new Vec2(-.6,0)};
             for(int id=0;id<22;id++){Vec2 p=formation[id%11]*(id<11?1:-1);Players[id]=new Athlete(id,p);}
-            Score[0]=Score[1]=0;Fouls[0]=Fouls[1]=0;TickNumber=0;Phase=MatchPhase.Playing;User=10;locked=-1;lockedUntil=0;offsideMask=0;directRestartTaker=-1;Buffer.Clear();Possess(10);
+            Score[0]=Score[1]=0;Fouls[0]=Fouls[1]=0;TickNumber=0;Phase=MatchPhase.Playing;User=10;locked=-1;lockedUntil=0;offsideMask=0;directRestartTaker=-1;RestartTaker=-1;restrictedTaker=-1;restrictedTeam=-1;Buffer.Clear();Possess(10);
         }
         public static Vec2 ClampField(Vec2 p)=>new Vec2(PlayMath.Clamp(p.X,-HalfLength+.3,HalfLength-.3),PlayMath.Clamp(p.Y,-HalfWidth+.3,HalfWidth-.3));
         public void Possess(int id,bool hands=false)
@@ -52,6 +57,7 @@ namespace Quadra90.Core
             if(id<0||id>=22||hands&&!Players[id].Keeper)throw new ArgumentException("Invalid possession");
             Owner=id;LastTouch=id;Hands=hands;nextTouch=Time;offsideMask=0;
             if(directRestartTaker!=id)directRestartTaker=-1;
+            if(restrictedTaker!=id){restrictedTaker=-1;restrictedTeam=-1;}
             Athlete p=Players[id];
             Ball=new BallState(p.Position+p.Facing*.48,new Vec2(),hands?.95:Flight.Radius,0,0);
         }
@@ -65,6 +71,7 @@ namespace Quadra90.Core
         }
         public bool Stage(string action,Vec2 direction,double power)
         {
+            if(Phase==MatchPhase.Restart)return RestartTeam==0&&RestartTaker==User&&TakeRestart(action,direction,power);
             return Buffer.Stage(action,User,Owner,(Players[User].Position-Ball.Position).Length,false,Phase==MatchPhase.Playing,Time,direction,PlayMath.Clamp(power,0,1));
         }
         public ChallengeResult Tackle(int id,bool slide=false)
@@ -109,7 +116,7 @@ namespace Quadra90.Core
             {
                 if(Time<phaseUntil)return;
                 if(Phase==MatchPhase.Goal){BeginRestart(RestartKind.Kickoff,RestartTeam,new Vec2());return;}
-                if(Phase==MatchPhase.Restart){ExecuteRestart();return;}
+                if(Phase==MatchPhase.Restart){if(RestartTeam==1||Time>=phaseUntil+3.0)AutoRestart();return;}
                 return;
             }
             var action=Buffer.Advance(Time,User,Owner,true,false);
@@ -188,6 +195,8 @@ namespace Quadra90.Core
                     Ball.Position=before.Position+(Ball.Position-before.Position)*first;
                     Ball.Height=before.Height+(Ball.Height-before.Height)*first;
                     Athlete p=Players[best];
+                    if(best==restrictedTaker){BeginRestart(RestartKind.IndirectFreeKick,1-p.Team,ClampField(Ball.Position));return;}
+                    restrictedTaker=-1;restrictedTeam=-1;
                     if(IsOffsideCandidate(best)){BeginRestart(RestartKind.IndirectFreeKick,1-p.Team,ClampField(Ball.Position));return;}
                     bool handle=p.Keeper&&Rules.InOwnPenaltyArea(p.Team,Ball.Position);
                     if(handle)
@@ -220,16 +229,68 @@ namespace Quadra90.Core
         }
         private void BeginRestart(RestartKind kind,int team,Vec2 spot)
         {
-            Phase=MatchPhase.Restart;Restart=kind;RestartTeam=team;RestartSpot=spot;phaseUntil=Time+.8;Owner=-1;Hands=false;offsideMask=0;directRestartTaker=-1;Buffer.Clear();
+            Phase=MatchPhase.Restart;Restart=kind;RestartTeam=team;RestartSpot=spot;phaseUntil=Time+.8;Owner=-1;Hands=false;offsideMask=0;directRestartTaker=-1;restrictedTaker=-1;restrictedTeam=-1;Buffer.Clear();
             Ball=new BallState(spot,new Vec2(),Flight.Radius,0,0);
+            if(kind==RestartKind.Kickoff)foreach(Athlete p in Players){p.Position=p.Home;p.Velocity=new Vec2();}
+            RestartTaker=kind==RestartKind.Kickoff||kind==RestartKind.Penalty?team*11+10:kind==RestartKind.GoalKick?team*11:Closest(team);
+            double side=team==0?1:-1;
+            Vec2 facing=new Vec2(side,0);
+            if(kind==RestartKind.ThrowIn)facing=new Vec2(0,-Math.Sign(spot.Y));
+            else if(kind==RestartKind.Corner)facing=new Vec2(-side,-Math.Sign(spot.Y)).Normalized;
+            Athlete taker=Players[RestartTaker];
+            taker.Facing=facing;taker.Position=ClampField(spot-facing*.48);taker.Velocity=new Vec2();
+            if(team==0)User=RestartTaker;
+            // Deterministic prototype placement, not full encroachment enforcement.
+            double clearance=kind==RestartKind.ThrowIn?2:9.15;
+            foreach(Athlete p in Players)
+            {
+                if(p.Id==RestartTaker)continue;
+                p.Velocity=new Vec2();
+                if(kind==RestartKind.Penalty)
+                {
+                    if(p.Keeper&&p.Team!=team){p.Position=new Vec2(side*(HalfLength-.15),0);p.Facing=new Vec2(-side,0);continue;}
+                    if((p.Position-spot).Length<9.2||p.Position.X*side>spot.X*side)
+                        p.Position=ClampField(new Vec2(side*30,((p.Id%11)-5)*2.5));
+                }
+                else if(p.Team!=team)
+                {
+                    Vec2 d=p.Position-spot;
+                    if(d.Length<clearance)
+                    {
+                        if(d.Length<.01)d=new Vec2(-side,0);
+                        p.Position=ClampField(spot+d.Normalized*(clearance+.2));
+                    }
+                }
+            }
         }
-        private void ExecuteRestart()
+        public bool TakeRestart(string action,Vec2 aim,double power)
         {
-            int id=RestartKind.Kickoff==Restart?RestartTeam*11+10:Closest(RestartTeam);
-            if(Restart==RestartKind.Kickoff)foreach(Athlete p in Players){p.Position=p.Home;p.Velocity=new Vec2();}
-            Players[id].Position=ClampField(RestartSpot-Players[id].Facing*.48);Players[id].Velocity=new Vec2();
-            Phase=MatchPhase.Playing;Possess(id);
-            if(Restart==RestartKind.ThrowIn||Restart==RestartKind.GoalKick||Restart==RestartKind.Corner)directRestartTaker=id;
+            if(!RestartReady||RestartTaker<0||!Rules.RestartActionAllowed(Restart,action))return false;
+            int id=RestartTaker;
+            Athlete p=Players[id];
+            double side=p.Team==0?1:-1;
+            Vec2 d=aim.Length>.01?aim.Normalized:p.Facing;
+            if(Restart==RestartKind.ThrowIn&&d.Y*Math.Sign(RestartSpot.Y)>=-.05)return false;
+            if(Restart==RestartKind.Penalty&&d.X*side<=0)return false;
+            RestartKind kind=Restart;
+            Phase=MatchPhase.Playing;
+            Possess(id);
+            Ball.Position=RestartSpot;Ball.Height=kind==RestartKind.ThrowIn?1.65:Flight.Radius;
+            if(kind==RestartKind.ThrowIn||kind==RestartKind.GoalKick||kind==RestartKind.Corner)directRestartTaker=id;
+            power=PlayMath.Clamp(power,0,1);
+            if(kind==RestartKind.ThrowIn)Launch(id,d*(7+7*power),2.0+1.5*power);
+            else Strike(id,action,d,power);
+            restrictedTaker=id;restrictedKind=kind;restrictedTeam=p.Team;
+            RestartTaker=-1;
+            return true;
+        }
+        private void AutoRestart()
+        {
+            double side=RestartTeam==0?1:-1;
+            Vec2 d=Restart==RestartKind.ThrowIn?new Vec2(0,-Math.Sign(RestartSpot.Y)):Restart==RestartKind.Corner?new Vec2(-side*.35,-Math.Sign(RestartSpot.Y)):new Vec2(side,0);
+            if(Restart==RestartKind.Kickoff)d=new Vec2(-side,.25);
+            string action=Restart==RestartKind.Penalty?"shoot":Restart==RestartKind.Corner||Restart==RestartKind.GoalKick?"loft":"pass";
+            TakeRestart(action,d,.55);
         }
         private void CheckLines(bool force=false)
         {
@@ -238,6 +299,17 @@ namespace Quadra90.Core
                 int attack=Ball.Position.X>0?0:1;
                 if(Math.Abs(Ball.Position.Y)<GoalHalfWidth-Flight.Radius&&Ball.Height<GoalHeight-Flight.Radius)
                 {
+                    if(restrictedTaker>=0)
+                    {
+                        bool ownGoal=restrictedTeam!=attack;
+                        bool indirect=restrictedKind==RestartKind.IndirectFreeKick||restrictedKind==RestartKind.ThrowIn;
+                        if(ownGoal||indirect)
+                        {
+                            double side=Ball.Position.X>0?1:-1;
+                            BeginRestart(ownGoal?RestartKind.Corner:RestartKind.GoalKick,ownGoal?attack:1-attack,new Vec2(side*(ownGoal?HalfLength-.3:47),ownGoal?(Ball.Position.Y>=0?1:-1)*(HalfWidth-.3):0));
+                            return;
+                        }
+                    }
                     Score[attack]++;RestartTeam=1-attack;Phase=MatchPhase.Goal;phaseUntil=Time+1.2;Owner=-1;Hands=false;Buffer.Clear();Ball.Velocity=new Vec2();Ball.Vertical=0;return;
                 }
                 int lastTeam=LastTouch<0?attack:Players[LastTouch].Team;

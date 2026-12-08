@@ -5,6 +5,12 @@ namespace Quadra90.Core
     // defender-play distinctions beyond controlled possession yet.
     public static class Rules
     {
+        public static bool RestartActionAllowed(RestartKind kind,string action)
+        {
+            if(kind==RestartKind.Penalty)return action=="shoot";
+            if(kind==RestartKind.ThrowIn)return action=="pass"||action=="loft";
+            return action=="pass"||action=="through"||action=="loft"||action=="shoot";
+        }
         public static bool InOwnPenaltyArea(int team,Vec2 ball)
         {
             double side=team==0?-1:1;
