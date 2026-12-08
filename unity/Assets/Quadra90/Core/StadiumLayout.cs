@@ -42,7 +42,12 @@ namespace Quadra90.Core
                         double longitudinal=(i-(seats-1)*.5)*.96+(h%17-8.0)*.004;
                         double y=elevation+.31;
                         Vec3 at=end?new Vec3(sign*outward,y,longitudinal):new Vec3(longitudinal,y,sign*outward);
-                        Seats.Add(new Seat(at,(int)((h>>8)%5),(int)((h>>16)%100)));
+                        int palette=(int)((h>>8)%5);
+                        // Put each side's main supporting section behind its goal.
+                        // All attendance and quality ranks stay unchanged.
+                        if(end&&Math.Abs(longitudinal)<17&&((h>>24)%100)<71)
+                            palette=side==3?0:1;
+                        Seats.Add(new Seat(at,palette,(int)((h>>16)%100)));
                     }
                 }
             }

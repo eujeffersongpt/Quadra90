@@ -50,7 +50,7 @@ namespace Quadra90.Editor
             game.ConfigureKits(shorts,socks);
             ConfigureAthleteLibrary(game);
             var crowd=new Material[]{
-                MaterialAsset("CrowdA",new Color(.15f,.32f,.21f),shader),MaterialAsset("CrowdB",new Color(.13f,.24f,.48f),shader),
+                MaterialAsset("CrowdA",new Color(.70f,.65f,.51f),shader),MaterialAsset("CrowdB",new Color(.12f,.23f,.60f),shader),
                 MaterialAsset("CrowdC",new Color(.72f,.71f,.62f),shader),MaterialAsset("CrowdD",new Color(.46f,.16f,.19f),shader),
                 MaterialAsset("CrowdE",new Color(.18f,.20f,.23f),shader)
             };
