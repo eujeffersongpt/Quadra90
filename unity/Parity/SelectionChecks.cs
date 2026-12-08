@@ -68,6 +68,19 @@ static class SelectionChecks
             goalLine.Tick(new Vec2(-side,0));
             Check((runner.Position.X-boundary)*side<0,"can turn away from the goal line immediately");
         }
+        var sprinting=new Match();
+        var sprinter=sprinting.Players[sprinting.User];
+        for(int i=0;i<30;i++)sprinting.Tick(new Vec2(1,0),true);
+        Check(sprinter.Stamina<.99,"running with sprint costs stamina");
+        var blocked=new Match();
+        var blockedRunner=blocked.Players[blocked.User];
+        blockedRunner.Position=Match.ClampField(new Vec2(0,Match.HalfWidth));
+        for(int i=0;i<30;i++)blocked.Tick(new Vec2(0,1),true);
+        Check(blockedRunner.Stamina==1,"pushing against the boundary is not a sprint");
+        var sliding=new Match();
+        var slider=sliding.Players[sliding.User];slider.SlideUntil=2;
+        for(int i=0;i<30;i++)sliding.Tick(new Vec2(1,0),true);
+        Check(slider.Stamina==1,"held sprint during slide recovery does not drain stamina");
         Console.WriteLine($"SELECTION_U06C_PASS cases={cases}");
     }
 }

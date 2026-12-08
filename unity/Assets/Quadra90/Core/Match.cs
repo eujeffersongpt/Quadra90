@@ -235,6 +235,7 @@ namespace Quadra90.Core
                     else target=ClampField(p.Home+(Ball.Position-p.Home)*.13);
                     Vec2 d=target-p.Position;desired=d.Length>.25?d.Normalized:new Vec2();
                 }
+                bool sprinting=i==User&&sprint&&!p.Keeper&&Time>=p.SlideUntil&&desired.Length>.5;
                 double top=Time<p.SlideUntil?0:p.Keeper?4.2:i==User&&sprint?7.7:5.6;
                 Vec2 targetVelocity=desired*(top*(.72+.28*p.Stamina));
                 Vec2 dv=targetVelocity-p.Velocity;
@@ -247,7 +248,10 @@ namespace Quadra90.Core
                     nextPosition.X!=p.Position.X?0:p.Velocity.X,
                     nextPosition.Y!=p.Position.Y?0:p.Velocity.Y);
                 if(p.Velocity.Length>.12)p.Facing=p.Velocity.Normalized;
-                p.Stamina=PlayMath.Clamp(p.Stamina+(i==User&&sprint&&desired.Length>.5?-.055:.022)*Flight.Step,0,1);
+                // Charge sprint only while it can produce actual running.
+                // Holding the button at a boundary or during a slide is not a sprint.
+                bool movedForward=p.Velocity.Dot(desired)>.5;
+                p.Stamina=PlayMath.Clamp(p.Stamina+(sprinting&&movedForward?-.055:.022)*Flight.Step,0,1);
             }
             if(Owner>=0)
             {
