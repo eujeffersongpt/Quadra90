@@ -1,0 +1,132 @@
+using System;
+using Quadra90.Core;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Quadra90.Presentation
+{
+    // Diagnostic scene only. Replace capsules with licensed skinned athletes
+    // in U0.5; no physics colliders or rigid bodies control the match.
+    [DisallowMultipleComponent]
+    public sealed class MatchPrototypeView : MonoBehaviour
+    {
+        [SerializeField] private BroadcastCameraView broadcast;
+        [SerializeField] private Material grassA,grassB,line,home,away,keeperHome,keeperAway,ballMaterial,selection;
+        private readonly Match match=new Match();
+        private readonly MatchClock clock=new MatchClock();
+        private readonly MatchFrames frames=new MatchFrames();
+        private readonly Transform[] athletes=new Transform[22];
+        private Transform ball,marker;
+        private Vec2 input;
+        private bool sprint,paused,ready;
+        private int pendingSwitch=-1;
+        private string pendingAction="";
+        private Vec2 pendingAim;
+        private double pendingPower;
+        public Match Model=>match;
+        public bool Ready=>ready;
+        public void Configure(BroadcastCameraView cam,Material[] materials)
+        {
+            if(materials==null||materials.Length!=9)throw new ArgumentException("Nine shared materials required");
+            broadcast=cam;grassA=materials[0];grassB=materials[1];line=materials[2];home=materials[3];away=materials[4];
+            keeperHome=materials[5];keeperAway=materials[6];ballMaterial=materials[7];selection=materials[8];
+        }
+        private void Awake()
+        {
+            if(!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset))
+            {Debug.LogError("Q90_URP_REQUIRED");enabled=false;return;}
+            if(broadcast==null||grassA==null||grassB==null||line==null||home==null||away==null||keeperHome==null||keeperAway==null||ballMaterial==null||selection==null)
+            {Debug.LogError("Q90_SCENE_UNCONFIGURED");enabled=false;return;}
+            Application.targetFrameRate=60;
+            BuildPitch();
+            for(int i=0;i<22;i++)
+            {
+                var p=match.Players[i];
+                var root=new GameObject("Athlete_"+i.ToString("00")).transform;root.SetParent(transform,false);
+                athletes[i]=root;
+                var shape=Primitive(PrimitiveType.Capsule,"DIAGNOSTIC_BODY",root,new Vector3(0,.89f,0),new Vector3(.45f,.89f,.45f),p.Keeper?(p.Team==0?keeperHome:keeperAway):(p.Team==0?home:away));
+                shape.gameObject.name="Temporary_capsule";
+            }
+            ball=Primitive(PrimitiveType.Sphere,"Ball",transform,Vector3.zero,Vector3.one*(float)(Flight.Radius*2),ballMaterial);
+            marker=Primitive(PrimitiveType.Cylinder,"Controlled athlete",transform,Vector3.zero,new Vector3(.74f,.012f,.74f),selection);
+            frames.Reset(match);Render(1);broadcast.Bind(match);
+            ready=true;
+            Debug.Log("Q90_URP_PROTOTYPE_READY athletes=22");
+        }
+        private Transform Primitive(PrimitiveType kind,string label,Transform parent,Vector3 at,Vector3 scale,Material material)
+        {
+            GameObject go=GameObject.CreatePrimitive(kind);
+            go.name=label;go.transform.SetParent(parent,false);go.transform.localPosition=at;go.transform.localScale=scale;
+            if(go.TryGetComponent<Collider>(out var collider)){collider.enabled=false;Destroy(collider);}
+            go.GetComponent<Renderer>().sharedMaterial=material;
+            return go.transform;
+        }
+        private void Box(string name,Vector3 pos,Vector3 size,Material material)=>Primitive(PrimitiveType.Cube,name,transform,pos,size,material);
+        private void BuildPitch()
+        {
+            for(int i=0;i<14;i++)Box("Turf stripe "+i,new Vector3(-48.75f+i*7.5f,-.06f,0),new Vector3(7.5f,.12f,68f),i%2==0?grassA:grassB);
+            Box("Runoff",new Vector3(0,-.14f,0),new Vector3(116,.12f,78),grassA);
+            void Mark(float x,float z,float w,float h)=>Box("Mark",new Vector3(x,.013f,z),new Vector3(w,.018f,h),line);
+            Mark(0,34,105,.12f);Mark(0,-34,105,.12f);Mark(52.5f,0,.12f,68);Mark(-52.5f,0,.12f,68);Mark(0,0,.12f,68);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Mark(s*36,0,.12f,40.32f);Mark(s*44.25f,20.16f,16.5f,.12f);Mark(s*44.25f,-20.16f,16.5f,.12f);
+                Mark(s*47,0,.12f,18.32f);Mark(s*49.75f,9.16f,5.5f,.12f);Mark(s*49.75f,-9.16f,5.5f,.12f);
+                Mark(s*41.5f,0,.16f,.16f);
+                Box("Goal post",new Vector3(s*52.5f,1.22f,3.66f),new Vector3(.12f,2.44f,.12f),line);
+                Box("Goal post",new Vector3(s*52.5f,1.22f,-3.66f),new Vector3(.12f,2.44f,.12f),line);
+                Box("Crossbar",new Vector3(s*52.5f,2.44f,0),new Vector3(.12f,.12f,7.32f),line);
+            }
+            Mark(0,0,.16f,.16f);
+            for(int i=0;i<48;i++)
+            {
+                float a=i*Mathf.PI*2/48;
+                var seg=Primitive(PrimitiveType.Cube,"Centre circle",transform,new Vector3(9.15f*Mathf.Cos(a),.013f,9.15f*Mathf.Sin(a)),new Vector3(.12f,.018f,1.21f),line);
+                seg.localRotation=Quaternion.Euler(0,-a*Mathf.Rad2Deg,0);
+            }
+        }
+        // Input layer supplies screen vectors in Unity convention (up positive).
+        public void SetIntent(Vector2 screen,bool running){if(ready&&!paused){input=broadcast.ControlDirection(Vector2.ClampMagnitude(screen,1));sprint=running;}}
+        public bool QueueAction(string action,Vector2 screen,double power)
+        {
+            if(!ready||paused||pendingAction.Length!=0)return false;
+            if(action!="pass"&&action!="through"&&action!="loft"&&action!="shoot"&&action!="tackle"&&action!="slide")return false;
+            pendingAction=action;pendingAim=broadcast.ControlDirection(Vector2.ClampMagnitude(screen,1));pendingPower=PlayMath.Clamp(power,0,1);return true;
+        }
+        public void QueueSwitch(int id){if(ready&&!paused&&id>=0&&id<11)pendingSwitch=id;}
+        public void Pause(bool value){paused=value;input=new Vec2();sprint=false;pendingAction="";pendingSwitch=-1;clock.Reset();frames.Reset(match);}
+        private void OnApplicationPause(bool value)=>Pause(value);
+        private void Update()
+        {
+            if(!ready||paused)return;
+            clock.Advance(Time.unscaledDeltaTime,Step);
+            Render(clock.Alpha);
+        }
+        private void Step()
+        {
+            if(pendingSwitch>=0){match.Switch(pendingSwitch);pendingSwitch=-1;}
+            if(pendingAction.Length!=0)
+            {
+                if(pendingAction=="tackle"||pendingAction=="slide")match.Tackle(match.User,pendingAction=="slide");
+                else match.Stage(pendingAction,pendingAim,pendingPower);
+                pendingAction="";
+            }
+            MatchPhase before=match.Phase;
+            match.Tick(input,sprint);
+            frames.Capture(match,before!=match.Phase);
+        }
+        private static Vector3 Ground(Vec2 p)=>new Vector3((float)p.X,0,-(float)p.Y);
+        private void Render(double alpha)
+        {
+            for(int i=0;i<22;i++)
+            {
+                athletes[i].localPosition=Ground(frames.Position(i,alpha));
+                Vector3 facing=Ground(frames.Facing(i,alpha));
+                if(facing.sqrMagnitude>.001f)athletes[i].localRotation=Quaternion.LookRotation(facing,Vector3.up);
+            }
+            ball.localPosition=BroadcastCameraView.World(frames.Ball(alpha));
+            marker.localPosition=Ground(frames.Position(match.User,alpha))+new Vector3(0,.025f,0);
+        }
+    }
+}

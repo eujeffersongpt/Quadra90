@@ -1,0 +1,62 @@
+using System;
+using System.IO;
+using Quadra90.Presentation;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Quadra90.Editor
+{
+    // Explicit menu or -executeMethod on an authorized, licensed editor only.
+    // Never auto-runs when Unity is installed/imported.
+    public static class PrototypeScene
+    {
+        private const string Root="Assets/Quadra90/Generated";
+        private const string ScenePath=Root+"/DiagnosticMatch.unity";
+        [MenuItem("Quadra 90/Create diagnostic match (U0.4 B)")]
+        public static void Create()
+        {
+            if(!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset))
+                throw new InvalidOperationException("Create a URP Asset (with Universal Renderer) and assign it in Graphics and active Quality settings first.");
+            if(!Application.isBatchMode&&!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
+            Directory.CreateDirectory(Root);AssetDatabase.Refresh();
+            Shader shader=Shader.Find("Universal Render Pipeline/Lit");
+            if(shader==null)throw new InvalidOperationException("URP Lit shader unavailable");
+            var materials=new Material[]{
+                MaterialAsset("TurfA",new Color(.119f,.259f,.078f),shader),
+                MaterialAsset("TurfB",new Color(.153f,.308f,.092f),shader),
+                MaterialAsset("Line",new Color(.9f,.92f,.86f),shader),
+                MaterialAsset("Home",new Color(.09f,.50f,.23f),shader),
+                MaterialAsset("Away",new Color(.1f,.27f,.65f),shader),
+                MaterialAsset("KeeperHome",new Color(.93f,.63f,.10f),shader),
+                MaterialAsset("KeeperAway",new Color(.7f,.20f,.36f),shader),
+                MaterialAsset("Ball",new Color(.94f,.94f,.91f),shader),
+                MaterialAsset("Selection",new Color(.86f,.95f,.26f),shader)
+            };
+            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            var cam=new GameObject("Broadcast Camera");
+            cam.tag="MainCamera";cam.AddComponent<Camera>().nearClipPlane=.1f;cam.GetComponent<Camera>().farClipPlane=180;
+            cam.AddComponent<AudioListener>();var view=cam.AddComponent<BroadcastCameraView>();
+            var sun=new GameObject("Sun").AddComponent<Light>();sun.type=LightType.Directional;sun.intensity=1.1f;sun.shadows=LightShadows.Soft;
+            sun.transform.rotation=Quaternion.Euler(45,-35,0);
+            RenderSettings.ambientLight=new Color(.52f,.57f,.62f);
+            var game=new GameObject("Quadra90 Diagnostic Match").AddComponent<MatchPrototypeView>();
+            game.Configure(view,materials);
+            EditorUtility.SetDirty(game);
+            if(!EditorSceneManager.SaveScene(scene,ScenePath))throw new IOException("Failed to save diagnostic scene");
+            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
+            AssetDatabase.SaveAssets();
+            Debug.Log("Q90_DIAGNOSTIC_SCENE_CREATED "+ScenePath);
+        }
+        private static Material MaterialAsset(string name,Color color,Shader shader)
+        {
+            string path=Root+"/"+name+".mat";
+            var material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null){material=new Material(shader);AssetDatabase.CreateAsset(material,path);}
+            material.shader=shader;material.SetColor("_BaseColor",color);material.SetFloat("_Smoothness",.1f);
+            EditorUtility.SetDirty(material);return material;
+        }
+    }
+}

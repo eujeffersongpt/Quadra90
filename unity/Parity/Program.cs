@@ -81,6 +81,7 @@ static class Program
         Console.WriteLine($"ACTION_PARITY_PASS keeper={keeperCount} strikes={strikeCount} max_error={actionError:R} buffer_checks=14");
         MatchChecks.Run();
         CameraChecks.Run(d.RootElement.GetProperty("cameras"));
+        PresentationChecks.Run();
         Console.WriteLine("UNITY_CORE_PARITY_PASS");
     }
 }
