@@ -57,7 +57,13 @@ namespace Quadra90.Core
         {
             if(!Pending)return KickPhase.Idle;
             if(!playing||user!=Athlete||now>Deadline||(owner>=0&&owner!=Athlete)){Clear();return KickPhase.Cancelled;}
-            if(owner<0&&!aerial)return KickPhase.Waiting;
+            // Once preparation begins, losing the ball invalidates this
+            // contact. A later possession requires a fresh command.
+            if(owner<0&&!aerial)
+            {
+                if(!FirstTouch||ContactAt>=0){Clear();return KickPhase.Cancelled;}
+                return KickPhase.Waiting;
+            }
             if(ContactAt<0){ContactAt=now+(FirstTouch?.06:Action=="shoot"?.12:.075);return KickPhase.Windup;}
             return now+.00001<ContactAt?KickPhase.Windup:KickPhase.Release;
         }

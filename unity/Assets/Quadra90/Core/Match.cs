@@ -98,7 +98,26 @@ namespace Quadra90.Core
         public bool Stage(string action,Vec2 direction,double power)
         {
             if(Phase==MatchPhase.Restart)return RestartTeam==0&&RestartTaker==User&&TakeRestart(action,direction,power);
-            return Buffer.Stage(action,User,Owner,(Players[User].Position-Ball.Position).Length,false,Phase==MatchPhase.Playing,Time,direction,PlayMath.Clamp(power,0,1));
+            return Buffer.Stage(action,User,Owner,(Players[User].Position-Ball.Position).Length,
+                Owner<0&&PredictReception(User),Phase==MatchPhase.Playing,Time,direction,PlayMath.Clamp(power,0,1));
+        }
+        public bool PredictReception(int id)
+        {
+            if(id<0||id>=22||Owner>=0||Phase!=MatchPhase.Playing||IsOffsideCandidate(id))return false;
+            var p=Players[id];
+            var sample=Ball;
+            // Bounded prediction, only to permit a buffered first-time command.
+            // Actual reception still depends on the regular contact/rules path.
+            for(int i=1;i<=36;i++)
+            {
+                sample=Flight.Advance(sample);
+                if(Math.Abs(sample.Position.X)>HalfLength+Flight.Radius||Math.Abs(sample.Position.Y)>HalfWidth+Flight.Radius)return false;
+                if(sample.Height>.91)continue;
+                double t=i*Flight.Step;
+                double arrival=PlayMath.Arrival(p.Position,p.Velocity,sample.Position,1,p.Stamina,Math.Max(p.Ready,p.SlideUntil),Time);
+                if(arrival<=t+.12)return true;
+            }
+            return false;
         }
         public ChallengeResult Tackle(int id,bool slide=false)
         {

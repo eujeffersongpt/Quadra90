@@ -65,9 +65,12 @@ namespace Quadra90.Core
         public void SetContext(ControlContext context)
         {
             if(context==Context)return;
+            // Attack and loose-ball use identical buttons. A held action may
+            // survive reception by the same controlled athlete; a change of
+            // athlete is cancelled independently by the presentation adapter.
+            bool receiving=Context==ControlContext.Loose&&context==ControlContext.Attack;
             Context=context;
-            // Do not let a finger held on pass become a defensive tackle.
-            ClearAction();
+            if(!receiving)ClearAction();
             if(ActionAt(context,3)!=MobileAction.Sprint)SprintId=-1;
             if(context==ControlContext.Disabled)Clear();
         }
