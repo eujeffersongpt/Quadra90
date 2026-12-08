@@ -250,7 +250,7 @@ s=swap(s,'touch.move(event.index,event.position)','touch.move(event.index,local_
 s=swap(s,'pointer_begin(1000,event.position)','pointer_begin(1000,local_pointer(event.position))')
 s=swap(s,'pointer_end(1000,event.position)','pointer_end(1000,local_pointer(event.position))')
 s=swap(s,'touch.move(1000,event.position)','touch.move(1000,local_pointer(event.position))')
-s=swap(s,'\t\t\telif overlay=="replay":\n\t\t\t\tfinish_replay()','\t\t\telif overlay=="replay":\n\t\t\t\tfinish_replay()\n\t\t\telif overlay=="controls":\n\t\t\t\toverlay="pause"')
+s=swap(s,'\t\t\telif overlay == "replay":\n\t\t\t\tfinish_replay()','\t\t\telif overlay=="replay":\n\t\t\t\tfinish_replay()\n\t\t\telif overlay=="controls":\n\t\t\t\toverlay="pause"')
 s=swap(s,'\t\tvar accepted: bool=model.user_action(c.action,c.aim,c.power)','\t\tif model.state=="restart": model.restart_aim_height=c.height\n\t\tvar accepted: bool=model.user_action(c.action,c.aim,c.power)')
 changes['main.gd']=s
 s=read('hud.gd')
