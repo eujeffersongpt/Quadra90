@@ -1,14 +1,16 @@
 using System;
 namespace Quadra90.Core
 {
+    public enum ChallengeResult { Rejected, Missed, Won, Foul }
     public enum MatchPhase { Playing, Goal, Restart, Finished }
-    public enum RestartKind { Kickoff, ThrowIn, Corner, GoalKick, IndirectFreeKick }
+    public enum RestartKind { Kickoff, ThrowIn, Corner, GoalKick, IndirectFreeKick, DirectFreeKick, Penalty }
     public sealed class Athlete
     {
         public readonly int Id, Team;
         public readonly bool Keeper;
         public Vec2 Position, Velocity, Facing, Home;
         public double Stamina=1, Ready;
+        public double SlideUntil;
         public Athlete(int id, Vec2 home)
         {Id=id;Team=id/11;Keeper=id%11==0;Home=Position=home;Facing=new Vec2(Team==0?1:-1,0);}
     }
@@ -19,6 +21,7 @@ namespace Quadra90.Core
         public const double HalfLength=52.5, HalfWidth=34, GoalHalfWidth=3.66, GoalHeight=2.44;
         public readonly Athlete[] Players=new Athlete[22];
         public readonly int[] Score=new int[2];
+        public readonly int[] Fouls=new int[2];
         public readonly KickBuffer Buffer=new KickBuffer();
         public BallState Ball;
         public int Owner{get;private set;}=-1;
@@ -41,7 +44,7 @@ namespace Quadra90.Core
         {
             Vec2[] formation={new Vec2(-48,0),new Vec2(-32,-23),new Vec2(-34,-8),new Vec2(-34,8),new Vec2(-32,23),new Vec2(-13,-20),new Vec2(-16,0),new Vec2(-13,20),new Vec2(4,-19),new Vec2(4,19),new Vec2(-.6,0)};
             for(int id=0;id<22;id++){Vec2 p=formation[id%11]*(id<11?1:-1);Players[id]=new Athlete(id,p);}
-            Score[0]=Score[1]=0;TickNumber=0;Phase=MatchPhase.Playing;User=10;locked=-1;lockedUntil=0;offsideMask=0;directRestartTaker=-1;Buffer.Clear();Possess(10);
+            Score[0]=Score[1]=0;Fouls[0]=Fouls[1]=0;TickNumber=0;Phase=MatchPhase.Playing;User=10;locked=-1;lockedUntil=0;offsideMask=0;directRestartTaker=-1;Buffer.Clear();Possess(10);
         }
         public static Vec2 ClampField(Vec2 p)=>new Vec2(PlayMath.Clamp(p.X,-HalfLength+.3,HalfLength-.3),PlayMath.Clamp(p.Y,-HalfWidth+.3,HalfWidth-.3));
         public void Possess(int id,bool hands=false)
@@ -63,6 +66,36 @@ namespace Quadra90.Core
         public bool Stage(string action,Vec2 direction,double power)
         {
             return Buffer.Stage(action,User,Owner,(Players[User].Position-Ball.Position).Length,false,Phase==MatchPhase.Playing,Time,direction,PlayMath.Clamp(power,0,1));
+        }
+        public ChallengeResult Tackle(int id,bool slide=false)
+        {
+            if(Phase!=MatchPhase.Playing||id<0||id>=22||Owner<0||Hands||Players[id].Team==Players[Owner].Team)return ChallengeResult.Rejected;
+            Athlete defender=Players[id],carrier=Players[Owner];
+            if(Time<defender.Ready)return ChallengeResult.Rejected;
+            Vec2 offset=carrier.Position-defender.Position;
+            double reach=slide?1.95:1.65;
+            if(offset.Length>reach||offset.Length<.001||defender.Facing.Dot(offset.Normalized)<.18)return ChallengeResult.Rejected;
+            defender.Ready=Time+(slide?.76:.45);
+            if(slide)defender.SlideUntil=defender.Ready;
+            double behind=carrier.Facing.Dot((defender.Position-carrier.Position).Normalized);
+            bool dangerous=behind<(slide?-.45:-.64)&&offset.Length<(slide?1.65:1.4)&&(slide||defender.Velocity.Length>3.4);
+            if(dangerous)
+            {
+                Fouls[defender.Team]++;
+                bool penalty=Rules.InOwnPenaltyArea(defender.Team,carrier.Position);
+                Vec2 spot=penalty?new Vec2(defender.Team==0?-41.5:41.5,0):ClampField(carrier.Position);
+                BeginRestart(penalty?RestartKind.Penalty:RestartKind.DirectFreeKick,carrier.Team,spot);
+                return ChallengeResult.Foul;
+            }
+            if((Ball.Position-defender.Position).Length>(slide?1.52:1.24))return ChallengeResult.Missed;
+            // Dislodge the ball; a tackle is not a guaranteed change of possession.
+            Owner=-1;Hands=false;LastTouch=id;locked=id;lockedUntil=Time+.18;
+            offsideMask=0;directRestartTaker=-1;Buffer.Clear();
+            carrier.Ready=Math.Max(carrier.Ready,Time+.20);
+            Vec2 direction=(Ball.Position-defender.Position).Normalized;
+            if(direction.Length<.001)direction=defender.Facing;
+            Ball.Velocity=direction*(slide?5.2:3.8);Ball.Height=Flight.Radius;Ball.Vertical=0;Ball.Spin=0;
+            return ChallengeResult.Won;
         }
         public bool Switch(int id)
         {
@@ -100,7 +133,7 @@ namespace Quadra90.Core
                     else target=ClampField(p.Home+(Ball.Position-p.Home)*.13);
                     Vec2 d=target-p.Position;desired=d.Length>.25?d.Normalized:new Vec2();
                 }
-                double top=p.Keeper?4.2:i==User&&sprint?7.7:5.6;
+                double top=Time<p.SlideUntil?0:p.Keeper?4.2:i==User&&sprint?7.7:5.6;
                 Vec2 targetVelocity=desired*(top*(.72+.28*p.Stamina));
                 Vec2 dv=targetVelocity-p.Velocity;
                 p.Velocity+=dv.Limit((desired.Length<.01?17.5:13.0*(.75+.25*p.Stamina))*Flight.Step);
@@ -126,7 +159,7 @@ namespace Quadra90.Core
                 {
                     // Conservative standing interception only; foul rules pending.
                     int opponent=Closest(1-p.Team);
-                    if(opponent>=0&&Time>=Players[opponent].Ready&&(Players[opponent].Position-Ball.Position).Length<.35)
+                    if(opponent>=0&&opponent!=User&&Time>=Players[opponent].Ready&&(Players[opponent].Position-Ball.Position).Length<.35)
                     {Players[opponent].Ready=Time+.5;Possess(opponent);Buffer.Clear();}
                 }
             }

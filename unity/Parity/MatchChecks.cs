@@ -17,6 +17,7 @@ static class MatchChecks
                 var direction=new Vec2(Math.Cos(angle),Math.Sin(angle));
                 if(i%19==0&&m.Owner==m.User&&m.Stage(new[]{"pass","through","shoot","loft"}[(i/19+session)%4],direction,.65))accepted++;
                 if(i%120==0&&m.Owner>=0&&m.Owner<11&&m.Owner!=m.User)m.Switch(m.Owner);
+                if(i%31==0&&m.Owner>=11)m.Tackle(m.User,i%93==0);
                 m.Tick(direction,i%240<120);
                 if(m.Phase==MatchPhase.Playing)playing++;else restarts++;
                 Check(Finite(m.Ball.Position)&&Finite(m.Ball.Velocity)&&double.IsFinite(m.Ball.Height)&&m.Ball.Height>=Flight.Radius-.0001,"ball finite");
@@ -35,6 +36,7 @@ static class MatchChecks
         Check(line.Phase==MatchPhase.Restart&&line.Restart==RestartKind.ThrowIn&&line.RestartTeam==1,"throw in");
         Check(ticks==21600&&accepted>4&&playing>1000,"stress coverage");
         RulesChecks.Run();
+        ChallengeChecks.Run();
         Console.WriteLine($"MATCH_U03_PASS ticks={ticks} accepted={accepted} active={playing} stoppage={restarts}");
     }
 }
