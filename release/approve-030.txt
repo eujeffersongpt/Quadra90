@@ -1,2 +1,2 @@
 APPROVE_DEBUG_CANDIDATE_030
-Revision: fix export preset pattern
+Revision: install FFmpeg and include 030 E lifecycle gate

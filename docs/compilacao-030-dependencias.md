@@ -1,0 +1,2 @@
+# Correção de infraestrutura 0.3.0
+Execuções 48006293708 e 48006356159 chegaram à sequência renderizada: 240 ticks, 48 PNGs, 4 s simulados. Pararam no comando ffmpeg ausente (127), não no motor do jogo. A receita passa a instalar FFmpeg quando ausente. Inclui revisão E na cadeia Android e auditoria native_030e, sem dispensar regressões ou emulação. A arquitetura dupla e o pacote de teste continuam separados. Não houve APK 0.3.0 aprovado nessas duas execuções.

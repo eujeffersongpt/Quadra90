@@ -62,6 +62,7 @@ jobs:
           python3 research_030b.py
           python3 research_030c.py
           python3 research_030d.py
+          python3 research_030e.py
       - name: Identificar candidato Android
         run: python3 release_030.py
       - uses: actions/setup-java@v5
@@ -136,11 +137,12 @@ jobs:
           mkdir -p build/motion
           cp "$HOME/.local/share/godot/app_userdata/Quadra 90/motion_030d/"*.png build/motion/
           test "$(find build/motion -name 'frame_*.png' | wc -l)" -eq 48
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
           ffmpeg -v error -y -framerate 12 -i build/motion/frame_%03d.png -c:v libx264 -pix_fmt yuv420p build/visual/motion_030d.mp4
       - name: Auditoria de memória específica
         run: |
           set -euo pipefail
-          for name in native_022c native_030c; do
+          for name in native_022c native_030c native_030e; do
             "$GODOT_BIN" --headless --verbose --path godot --audio-driver Dummy --script "res://tests/$name.gd" > "build/logs/$name-verbose.txt" 2>&1
             if grep -E 'Leaked instance:|ObjectDB instances were leaked|SCRIPT ERROR:|^ERROR:' "build/logs/$name-verbose.txt"; then exit 1; fi
           done
