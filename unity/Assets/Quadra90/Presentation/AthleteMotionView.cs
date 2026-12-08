@@ -20,6 +20,7 @@ namespace Quadra90.Presentation
         private Mesh[][] lodMeshes;
         private int lod;
         public bool HasSharedLod=>lodMeshes!=null;
+        public bool HasAnimationGraph=>graph.IsValid();
         public int Lod=>lod;
         public void SetLod(int level)
         {
