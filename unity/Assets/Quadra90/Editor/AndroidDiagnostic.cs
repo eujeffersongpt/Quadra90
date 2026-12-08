@@ -20,6 +20,7 @@ namespace Quadra90.Editor
     public static class AndroidDiagnostic
     {
         private const string Scene="Assets/Quadra90/Generated/DiagnosticMatch.unity";
+        private const string SmokeReport="NativeEvidence/editor-smoke.json";
         private const string Running="Q90SmokeRunning", Errors="Q90SmokeErrors", Proof="Q90SmokeProof", AutoExport="Q90AutoExport";
         private static double started;
         private static long ticks;
@@ -90,12 +91,12 @@ namespace Quadra90.Editor
         public static void RunPipeline()
         {
             if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Stop Play Mode");
-            SessionState.SetBool(AutoExport,false);
-            Configure();Preflight();
+            InvalidatePreviousSmoke();
+            Configure();
             try
             {
                 SessionState.SetBool(AutoExport,true);
-                StartSmoke();
+                StartSmokeCore();
                 if(!SessionState.GetBool(Running,false))SessionState.SetBool(AutoExport,false);
             }
             catch{SessionState.SetBool(AutoExport,false);throw;}
@@ -104,6 +105,18 @@ namespace Quadra90.Editor
         public static void StartSmoke()
         {
             if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Stop Play Mode");
+            InvalidatePreviousSmoke();
+            StartSmokeCore();
+        }
+        private static void InvalidatePreviousSmoke()
+        {
+            // Never leave a previous PASS looking like the outcome of a cancelled or blocked run.
+            SessionState.EraseString(Proof);
+            SessionState.SetBool(AutoExport,false);
+            File.Delete(SmokeReport);
+        }
+        private static void StartSmokeCore()
+        {
             Preflight();
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
             var scene=EditorSceneManager.OpenScene(Scene);
@@ -158,7 +171,7 @@ namespace Quadra90.Editor
                     offscreenBallFrames=offscreen,errors=SessionState.GetInt(Errors,0)
                 };
                 Directory.CreateDirectory("NativeEvidence");
-                File.WriteAllText("NativeEvidence/editor-smoke.json",JsonUtility.ToJson(evidence,true));
+                File.WriteAllText(SmokeReport,JsonUtility.ToJson(evidence,true));
                 if(ok)
                 {
                     SessionState.SetString(Proof,fingerprint);
@@ -180,7 +193,8 @@ namespace Quadra90.Editor
                 if(view==null||!view.Ready){view=null;return;}
                 var input=view.GetComponent<MobileMatchInput>();if(input!=null)input.enabled=false;
                 var motion=view.GetComponentsInChildren<AthleteMotionView>(true);
-                if(!view.AudioReady||motion.Length!=22||motion.Any(x=>!x.HasSharedLod||!x.HasAnimationGraph)){Finish(false,"22 skinned rigs with shared LOD not bound");return;}
+                if(!view.AudioReady){Finish(false,"audio not ready");return;}
+                if(motion.Length!=22||motion.Any(x=>!x.HasSharedLod||!x.HasAnimationGraph)){Finish(false,"22 skinned rigs with shared LOD not bound");return;}
                 camera=Camera.main;ball=view.transform.Find("Ball");
                 if(camera==null||ball==null){Finish(false,"missing camera/ball");return;}
             }
