@@ -166,6 +166,7 @@ jobs:
           grep -F "name='com.quadra90.prototype.test030'" build/logs/apk_badging.txt
           grep -F "versionName='0.3.0'" build/logs/apk_badging.txt
       - name: Emular o mesmo APK Android API 35
+        timeout-minutes: 15
         run: bash tools/android_smoke_030.sh
       - name: Preservar evidência do emulador
         if: always()

@@ -1,2 +1,2 @@
 APPROVE_DEBUG_CANDIDATE_030
-Revision: install FFmpeg and include 030 E lifecycle gate
+Revision: bounded Android boot and ADB commands; preserve mandatory smoke gate
