@@ -1,0 +1,65 @@
+name: Quadra 90 - resistência do motor 0.3.4
+on:
+  push:
+    branches: ['research/quadra90-031-assets']
+    paths:
+      - 'tools/asset_lab_034/**'
+      - '.github/workflows/stress-034.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  model-stress:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Materializar revisão estável e experimental
+        run: |
+          set -euo pipefail
+          if [ ! -f godot/project.godot ]; then unzip -q Quadra_90_0.1.5_Preparacao_Android.zip; fi
+          python3 visual_016.py
+          python3 visual_017.py
+          python3 research_020.py
+          python3 research_020b.py
+          python3 research_020c.py
+          python3 research_020d.py
+          python3 research_020e.py
+          python3 research_020f.py
+          python3 research_020g.py
+          python3 research_021.py
+          python3 research_021b.py
+          python3 research_022.py
+          python3 research_022b.py
+          python3 research_022c.py
+          python3 research_023.py
+          python3 research_024_025.py
+          python3 research_026_028.py
+          python3 research_029_030.py
+          python3 research_030b.py
+          python3 research_030c.py
+          python3 research_030d.py
+          python3 research_030e.py
+      - name: Motor Godot
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Run four scripted 90-second gameplay sessions
+        run: |
+          set -euo pipefail
+          mkdir -p build/stress
+          cp tools/asset_lab_034/stress.gd godot/tests/stress_034.gd
+          timeout 360 "$GODOT_BIN" --headless --path godot --audio-driver Dummy --script res://tests/stress_034.gd -- "$GITHUB_WORKSPACE/build/stress/report.json" 2>&1 | tee build/stress/model.log
+          grep -q STRESS_034_PASS build/stress/model.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:|STRESS_FAIL' build/stress/model.log; then exit 1; fi
+          test -s build/stress/report.json
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: Quadra90-034-model-stress
+          path: build/stress/
+          if-no-files-found: warn
