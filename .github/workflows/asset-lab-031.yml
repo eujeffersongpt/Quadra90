@@ -1,0 +1,43 @@
+name: Quadra 90 - laboratório de animações 0.3.1
+on:
+  push:
+    branches: ['research/quadra90-031-assets']
+    paths:
+      - 'tools/asset_lab_031/**'
+      - '.github/workflows/asset-lab-031.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  asset-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download CC0 pinned source
+        run: |
+          mkdir -p build/asset-lab
+          curl --fail --location --retry 2 --max-time 120 -o build/asset-lab/source.zip https://huggingface.co/datasets/Kinemiq/free-game-animations/resolve/6a6edb571a1be3441d777298aa0e6eb078228d94/KinemIQ_Free_Animations_CC0_GLB.zip
+          python3 tools/asset_lab_031/audit.py build/asset-lab/source.zip build/asset-lab/glb
+      - name: Godot native import and playback
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 2 --max-time 180 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p build/asset-lab/project
+          printf 'config_version=5\n[application]\nconfig/name="Quadra90 Asset Lab"\n' > build/asset-lab/project/project.godot
+          cp tools/asset_lab_031/probe.gd build/asset-lab/project/
+          "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" --headless --path build/asset-lab/project --script res://probe.gd -- "$GITHUB_WORKSPACE/build/asset-lab/glb" 2>&1 | tee build/asset-lab/godot-import.log
+          grep -q GODOT_ASSET_IMPORT_PASS build/asset-lab/godot-import.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:' build/asset-lab/godot-import.log; then exit 1; fi
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: Quadra90-031-asset-audit
+          path: |
+            build/asset-lab/inventory.json
+            build/asset-lab/godot-import.log
+          if-no-files-found: warn
