@@ -25,6 +25,8 @@ namespace Quadra90.Core
         public readonly int[] Score=new int[2];
         public readonly int[] Fouls=new int[2];
         public readonly KickBuffer Buffer=new KickBuffer();
+        public readonly SoundFeed Sounds=new SoundFeed();
+        private void Sound(SoundKind kind,double strength=.5)=>Sounds.Emit(kind,new Vec3(Ball.Position.X,Ball.Height,Ball.Position.Y),strength);
         public BallState Ball;
         public int Owner{get;private set;}=-1;
         public int LastTouch{get;private set;}=-1;
@@ -68,6 +70,7 @@ namespace Quadra90.Core
         }
         public void Reset()
         {
+            Sounds.Reset();
             Vec2[] formation={new Vec2(-48,0),new Vec2(-32,-23),new Vec2(-34,-8),new Vec2(-34,8),new Vec2(-32,23),new Vec2(-13,-20),new Vec2(-16,0),new Vec2(-13,20),new Vec2(4,-19),new Vec2(4,19),new Vec2(-.6,0)};
             for(int id=0;id<22;id++){Vec2 p=formation[id%11]*(id<11?1:-1);Players[id]=new Athlete(id,p);}
             Score[0]=Score[1]=0;Fouls[0]=Fouls[1]=0;TickNumber=0;ActiveTicks=0;Half=1;motionSequence=0;Phase=MatchPhase.Playing;User=10;locked=-1;lockedUntil=0;offsideMask=0;directRestartTaker=-1;RestartTaker=-1;restrictedTaker=-1;restrictedTeam=-1;handlingLockKeeper=-1;Buffer.Clear();Possess(10);
@@ -94,6 +97,7 @@ namespace Quadra90.Core
             directRestartTaker=-1;
             Owner=-1;Hands=false;LastTouch=id;locked=id;lockedUntil=Time+.18;
             Ball.Velocity=velocity;Ball.Vertical=lift;Ball.Spin=spin;
+            if(deliberate)Sound(Players[id].Motion.Kind==MotionKind.Throw&&Players[id].Motion.Contact==Time?SoundKind.Throw:SoundKind.Kick,velocity.Length/30);
         }
         public bool Stage(string action,Vec2 direction,double power)
         {
@@ -134,7 +138,7 @@ namespace Quadra90.Core
             bool dangerous=behind<(slide?-.45:-.64)&&offset.Length<(slide?1.65:1.4)&&(slide||defender.Velocity.Length>3.4);
             if(dangerous)
             {
-                Fouls[defender.Team]++;
+                Fouls[defender.Team]++;Sound(SoundKind.Tackle,.8);
                 bool penalty=Rules.InOwnPenaltyArea(defender.Team,carrier.Position,defender.AttackSign);
                 Vec2 spot=penalty?new Vec2(-defender.AttackSign*41.5,0):ClampField(carrier.Position);
                 BeginRestart(penalty?RestartKind.Penalty:RestartKind.DirectFreeKick,carrier.Team,spot);
@@ -147,6 +151,7 @@ namespace Quadra90.Core
             carrier.Ready=Math.Max(carrier.Ready,Time+.20);
             Vec2 direction=(Ball.Position-defender.Position).Normalized;
             if(direction.Length<.001)direction=defender.Facing;
+            Sound(SoundKind.Tackle,slide?.8:.5);
             Ball.Velocity=direction*(slide?5.2:3.8);Ball.Height=Flight.Radius;Ball.Vertical=0;Ball.Spin=0;
             return ChallengeResult.Won;
         }
@@ -291,6 +296,7 @@ namespace Quadra90.Core
                 if(woodwork.Valid&&woodwork.Fraction<=first&&woodwork.Fraction<=boundary)
                 {
                     Ball=GoalFrame.Rebound(before,Ball,woodwork);
+                    Sound(SoundKind.Post,before.Velocity.Length/30);
                     // Preserve last touch and restart restrictions. Resolve the
                     // next segment on the next fixed step, not a goal this tick.
                     return;
@@ -316,6 +322,7 @@ namespace Quadra90.Core
                     {
                         KeeperResult r=ActionMath.KeeperContact(Ball.Velocity,p.Velocity,Ball.Height,Math.Abs(Ball.Position.Y-p.Position.Y));
                         p.Ready=Time+r.Duration;
+                        Sound(SoundKind.Save,r.Speed/25);
                         Emit(p,r.Kind=="dive"?MotionKind.Dive:r.Kind=="collect"?MotionKind.Collect:MotionKind.Save,r.Duration);
                         if(r.Parry){if(best!=handlingLockKeeper)handlingLockKeeper=-1;LastTouch=best;locked=best;lockedUntil=p.Ready;Ball.Velocity=new Vec2(p.AttackSign,Math.Sign(Ball.Velocity.Y)*.35).Normalized*Math.Max(5,Ball.Velocity.Length*.48);Ball.Vertical=1.2;}
                         else AcquireFromPlay(best,true);
@@ -355,7 +362,7 @@ namespace Quadra90.Core
         }
         private void BeginHalfTime()
         {
-            ClearPeriodState();Half=2;Phase=MatchPhase.HalfTime;phaseUntil=Time+2;
+            Sound(SoundKind.Whistle);ClearPeriodState();Half=2;Phase=MatchPhase.HalfTime;phaseUntil=Time+2;
             foreach(var p in Players)
             {
                 p.AttackSign=AttackSign(p.Team);p.Home=p.Home*-1;p.Position=p.Home;p.Facing=new Vec2(p.AttackSign,0);
@@ -365,10 +372,11 @@ namespace Quadra90.Core
         }
         private void FinishMatch()
         {
-            ClearPeriodState();Phase=MatchPhase.Finished;Ball.Velocity=new Vec2();Ball.Vertical=0;Ball.Spin=0;
+            Sound(SoundKind.Whistle);ClearPeriodState();Phase=MatchPhase.Finished;Ball.Velocity=new Vec2();Ball.Vertical=0;Ball.Spin=0;
         }
         private void BeginRestart(RestartKind kind,int team,Vec2 spot)
         {
+            Sound(SoundKind.Whistle,.55);
             Phase=MatchPhase.Restart;Restart=kind;RestartTeam=team;RestartSpot=spot;phaseUntil=Time+.8;Owner=-1;Hands=false;offsideMask=0;directRestartTaker=-1;restrictedTaker=-1;restrictedTeam=-1;handsBlockedTeam=-1;handlingLockKeeper=-1;Buffer.Clear();
             Ball=new BallState(spot,new Vec2(),Flight.Radius,0,0);
             if(kind==RestartKind.Kickoff)foreach(Athlete p in Players){p.Position=p.Home;p.Velocity=new Vec2();p.Facing=new Vec2(p.AttackSign,0);}
@@ -450,6 +458,7 @@ namespace Quadra90.Core
                             return;
                         }
                     }
+                    Sound(SoundKind.Goal,1);
                     Score[attack]++;RestartTeam=1-attack;Phase=MatchPhase.Goal;phaseUntil=Time+1.2;Owner=-1;Hands=false;Buffer.Clear();Ball.Velocity=new Vec2();Ball.Vertical=0;return;
                 }
                 int lastTeam=LastTouch<0?attack:Players[LastTouch].Team;

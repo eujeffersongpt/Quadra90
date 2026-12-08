@@ -24,6 +24,8 @@ namespace Quadra90.Presentation
         [SerializeField] private Material standMaterial;
         [SerializeField] private Material[] crowdMaterials;
         private StadiumView stadium;
+        private MatchAudioView audioView;
+        public bool AudioReady=>audioView!=null&&audioView.Ready;
         public void ConfigureStadium(Material concrete,Material[] crowd){standMaterial=concrete;crowdMaterials=crowd;}
         [SerializeField] private AnimationClip[] athleteClips;
         private readonly AthleteMotionView[] motion=new AthleteMotionView[22];
@@ -60,6 +62,7 @@ namespace Quadra90.Presentation
             renderCamera=broadcast.GetComponent<Camera>();
             if(HasLodImports)lodMeshes=SharedLodMeshes.Validate(athletePrefab,athleteLods);
             BuildPitch();
+            audioView=gameObject.AddComponent<MatchAudioView>();audioView.Build();
             if(standMaterial!=null&&crowdMaterials!=null&&crowdMaterials.Length==5){stadium=gameObject.AddComponent<StadiumView>();stadium.Build(standMaterial,crowdMaterials);}
             for(int i=0;i<22;i++)
             {
@@ -121,7 +124,7 @@ namespace Quadra90.Presentation
             pendingAction=action;pendingAthlete=match.User;pendingAim=broadcast.ControlDirection(Vector2.ClampMagnitude(screen,1));pendingPower=PlayMath.Clamp(power,0,1);return true;
         }
         public void QueueSwitch(int id){if(ready&&!Frozen&&id>=0&&id<11)pendingSwitch=id;}
-        private void ResetIntent(){input=new Vec2();sprint=false;pendingAction="";pendingSwitch=-1;match.Buffer.Clear();clock.Reset();frames.Reset(match);governor.ResetWindow();}
+        private void ResetIntent(){if(audioView!=null)audioView.Sync(match,true);input=new Vec2();sprint=false;pendingAction="";pendingSwitch=-1;match.Buffer.Clear();clock.Reset();frames.Reset(match);governor.ResetWindow();}
         public void Pause(bool value){paused=value;ResetIntent();}
         private void OnApplicationPause(bool value){suspended=value;ResetIntent();}
         private void Update()
@@ -129,6 +132,7 @@ namespace Quadra90.Presentation
             if(!ready||Frozen)return;
             clock.Advance(Time.unscaledDeltaTime,Step);
             Render(clock.Alpha);
+            if(audioView!=null)audioView.Sync(match,false);
             UpdateBudget(Time.unscaledDeltaTime);
             for(int i=0;i<22;i++)if(motion[i]!=null)motion[i].Sync(match.Players[i],match,Time.unscaledDeltaTime);
         }

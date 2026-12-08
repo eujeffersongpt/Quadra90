@@ -94,6 +94,7 @@ static class Program
         GoalFrameChecks.Run();
         KeeperReleaseChecks.Run();
         FirstTouchChecks.Run();
+        AudioChecks.Run();
         Console.WriteLine("UNITY_CORE_PARITY_PASS");
     }
 }

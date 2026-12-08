@@ -1,0 +1,2 @@
+# U0.7 B — confirmed event audio
+Bounded 64-event history from the actual match (release, throw, successful tackle/foul, goalkeeper contact, post, goal, whistle), independent of input intent. Eight original deterministic procedural PCM samples, no external recordings. Six reusable spatial voices plus ambience; silence on pause/suspension and cleanup on destruction. Tests cover sample determinism/headroom/seam, ordering, overflow, cancellation, actual kick/post/goal/restart. Not broadcast-quality audio; auditory inspection and Unity AudioClip/Android validation still pending.
