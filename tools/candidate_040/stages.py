@@ -22,7 +22,7 @@ elif stage=="036":
     change("turf_016.gdshader","vec3 grass=mix(vec3(.105,.235,.064),vec3(.137,.282,.080),stripe);","vec3 grass=mix(vec3(.119,.259,.078),vec3(.153,.308,.092),stripe);")
     change("turf_016.gdshader","grain=(noise2(fine)-.5)*.13*fade*detail_level;","if(fade>.005){grain=(noise2(fine)-.5)*.11*fade*detail_level;}")
     change("turf_016.gdshader","SPECULAR=.14;","SPECULAR=.10;")
-    change("crowd.gdshader","VERTEX.y += max(0.0, sin(match_time * pace + phase)) * energy * response * 0.20;","VERTEX.y += max(0.0, sin(match_time * pace + phase)) * energy * response * 0.20;\n    VERTEX.x += sin(match_time * pace * .38 + phase) * energy * response * .025;")
+    change("crowd.gdshader","VERTEX.y += max(0.0, sin(match_time * pace + phase)) * energy * response * 0.20 * animation_quality;","VERTEX.y += max(0.0, sin(match_time * pace + phase)) * energy * response * 0.20 * animation_quality;\n    VERTEX.x += sin(match_time * pace * .38 + phase) * energy * response * .025 * animation_quality;")
 elif stage=="037":
     # Bound shadow distance by quality tier. Existing crowd density and scale stay active.
     change("pitch_view.gd","get_viewport().scaling_3d_scale=[.72,.85,1.0][quality_tier]","get_viewport().scaling_3d_scale=[.72,.85,1.0][quality_tier]\n\tfor light in find_children(\"*\",\"DirectionalLight3D\",true,false):\n\t\tlight.directional_shadow_max_distance=[42.0,62.0,88.0][quality_tier]")
