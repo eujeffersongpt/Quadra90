@@ -86,6 +86,7 @@ static class Program
         StadiumChecks.Run();
         BudgetChecks.Run();
         MotionChecks.Run();
+        FootChecks.Run();
         Console.WriteLine("UNITY_CORE_PARITY_PASS");
     }
 }

@@ -32,12 +32,18 @@ namespace Quadra90.Presentation
         private double kickAt=-1;
         private long observedShotSequence=-1;
         private bool anticipating;
+        private readonly FootContactView contact=new FootContactView();
+        private bool contactBound;
+        [SerializeField] private bool experimentalFootContact=false;
+        public bool FootContactBound=>contactBound;
+        public void EnableExperimentalFootContact(bool enabled)=>experimentalFootContact=enabled&&contactBound;
         public void Bind(GameObject prefab,AnimationClip[] library,Material shirt,Mesh[][] sharedLods=null)
         {
             if(prefab==null||library==null||library.Length!=Names.Length)throw new ArgumentException("Athlete library missing");
             clips=library;
             var visual=Instantiate(prefab,transform,false);
             visual.name="Anatomical athlete";
+            contactBound=contact.Bind(visual.transform);
             // Orientation of imported mesh must be checked in Unity visually.
             foreach(var legacy in visual.GetComponentsInChildren<Animation>(true))legacy.enabled=false;
             foreach(var anim in visual.GetComponentsInChildren<Animator>(true))anim.enabled=false;
@@ -103,6 +109,11 @@ namespace Quadra90.Presentation
                 playables[active].SetTime((playables[active].GetTime()+dt*speed)%Math.Max(.01,clips[active].length));
             }
             graph.Evaluate(0);
+            if(experimentalFootContact&&confirmed&&time>=cue.Contact&&time-cue.Contact<=.085)
+            {
+                double weight=1-PlayMath.Smooth(.018,.085,time-cue.Contact);
+                contact.Correct(BroadcastCameraView.World(cue.Point),weight);
+            }
         }
         private void OnDestroy(){if(graph.IsValid())graph.Destroy();}
     }
