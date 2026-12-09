@@ -50,6 +50,7 @@ namespace Quadra90.Presentation
         private readonly MatchFrames frames=new MatchFrames();
         private readonly Transform[] athletes=new Transform[22];
         private Transform ball,marker;
+        private Mesh markerMesh;
         private Vec2 input;
         private bool sprint,paused,suspended,ready;
         private bool Frozen=>paused||suspended;
@@ -94,12 +95,44 @@ namespace Quadra90.Presentation
                 else Primitive(PrimitiveType.Capsule,"Temporary_capsule",root,new Vector3(0,.89f,0),new Vector3(.45f,.89f,.45f),kit);
             }
             ball=Primitive(PrimitiveType.Sphere,"Ball",transform,Vector3.zero,Vector3.one*(float)(Flight.Radius*2),ballMaterial);
-            marker=Primitive(PrimitiveType.Cylinder,"Controlled athlete",transform,Vector3.zero,new Vector3(.74f,.012f,.74f),selection);
+            marker=BuildControlMarker();
             frames.Reset(match);Render(1);broadcast.Bind(match);
             ApplyQuality();
             ready=true;
             Debug.Log("Q90_URP_PROTOTYPE_READY athletes=22");
         }
+        private Transform BuildControlMarker()
+        {
+            // Open center: keep both boots and the ball visible at ground level.
+            // One fixed mesh, no collider, no per-frame allocations.
+            const int segments=32;
+            const float outer=.55f,inner=.41f;
+            var vertices=new Vector3[segments*2];
+            var normals=new Vector3[vertices.Length];
+            var triangles=new int[segments*6];
+            for(int i=0;i<segments;i++)
+            {
+                float angle=i*(2*Mathf.PI/segments);
+                var radial=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
+                int outerIndex=i*2,innerIndex=outerIndex+1,next=((i+1)%segments)*2,t=i*6;
+                vertices[outerIndex]=radial*outer;vertices[innerIndex]=radial*inner;
+                normals[outerIndex]=Vector3.up;normals[innerIndex]=Vector3.up;
+                triangles[t]=outerIndex;triangles[t+1]=innerIndex;triangles[t+2]=next;
+                triangles[t+3]=next;triangles[t+4]=innerIndex;triangles[t+5]=next+1;
+            }
+            markerMesh=new Mesh{name="Quadra 90 control ring",vertices=vertices,normals=normals,triangles=triangles};
+            markerMesh.RecalculateBounds();
+            markerMesh.UploadMeshData(true);
+            var go=new GameObject("Controlled athlete",typeof(MeshFilter),typeof(MeshRenderer));
+            go.transform.SetParent(transform,false);
+            go.GetComponent<MeshFilter>().sharedMesh=markerMesh;
+            var renderer=go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial=selection;
+            renderer.shadowCastingMode=ShadowCastingMode.Off;
+            renderer.receiveShadows=false;
+            return go.transform;
+        }
+        private void OnDestroy(){if(markerMesh!=null)Destroy(markerMesh);}
         private Transform Primitive(PrimitiveType kind,string label,Transform parent,Vector3 at,Vector3 scale,Material material)
         {
             GameObject go=GameObject.CreatePrimitive(kind);
