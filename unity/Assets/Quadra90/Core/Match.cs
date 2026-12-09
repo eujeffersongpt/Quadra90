@@ -268,7 +268,16 @@ namespace Quadra90.Core
                 double top=Time<p.SlideUntil?0:p.Keeper?4.2:i==User&&sprint?7.7:5.6;
                 Vec2 targetVelocity=desired*(top*(.72+.28*p.Stamina));
                 Vec2 dv=targetVelocity-p.Velocity;
-                p.Velocity+=dv.Limit((desired.Length<.01?17.5:13.0*(.75+.25*p.Stamina))*Flight.Step);
+                double response=desired.Length<.01?17.5:13.0*(.75+.25*p.Stamina);
+                if(i==User&&i==Owner&&!p.Keeper&&Time>=p.SlideUntil&&p.Velocity.LengthSquared>1.44)
+                {
+                    // Respond to a deliberate cut without increasing top speed or
+                    // changing an ordinary run, gentle steering, or opponent AI.
+                    double dot=desired.Normalized.Dot(p.Velocity.Normalized);
+                    double cut=(1-PlayMath.Smooth(-.25,.70,dot))*PlayMath.Smooth(.25,.95,desired.Length);
+                    response+=18.0*cut*(.75+.25*p.Stamina);
+                }
+                p.Velocity+=dv.Limit(response*Flight.Step);
                 Vec2 nextPosition=p.Position+p.Velocity*Flight.Step;
                 p.Position=ClampField(nextPosition);
                 // Remove speed into a field boundary without braking along it.

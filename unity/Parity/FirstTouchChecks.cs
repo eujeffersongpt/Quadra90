@@ -13,9 +13,51 @@ static class FirstTouchChecks
         m.Possess(7);m.Launch(7,new Vec2(24,0),0);
         return m;
     }
+    static Match IsolatedCarrier()
+    {
+        var m=new Match();
+        foreach(var p in m.Players)
+        {
+            p.Position=new Vec2(-25,p.Team==0?24:-24);p.Home=p.Position;
+            p.Velocity=new Vec2();p.Ready=99;
+        }
+        var player=m.Players[m.User];
+        player.Position=new Vec2(0,0);player.Facing=new Vec2(1,0);
+        player.Velocity=new Vec2(5.6,0);
+        m.Possess(player.Id);
+        return m;
+    }
+    static void CheckCutAndShot()
+    {
+        var m=IsolatedCarrier();
+        var p=m.Players[m.User];
+        double maxGap=0;
+        for(int i=0;i<8;i++)
+        {
+            m.Tick(new Vec2(0,1));
+            maxGap=Math.Max(maxGap,(p.Position-m.Ball.Position).Length);
+        }
+        Check(p.Velocity.X<4.0&&p.Velocity.Y>1.8,"eight ticks into a deliberate right-angle cut");
+        Check(m.Owner==m.User&&maxGap<.90,"keep possession and a close ball during the cut");
+        Check(p.Velocity.Length<=5.6,"cut does not increase top speed");
+        int stopTicks=0;
+        while(p.Velocity.Length>.10&&stopTicks<30)
+        {
+            m.Tick(new Vec2());
+            stopTicks++;
+        }
+        Check(stopTicks<30&&m.Owner==m.User,"brake from the cut while retaining possession");
+        Check(m.Stage("shoot",new Vec2(1,0),.70),"accept charged shot after braking");
+        for(int i=0;i<25&&p.Motion.Kind!=MotionKind.Shoot;i++)m.Tick(new Vec2());
+        Check(p.Motion.Kind==MotionKind.Shoot&&p.Motion.Contact>0&&!m.Buffer.Pending,"release exactly one confirmed shot after the cut");
+        var straight=IsolatedCarrier();
+        straight.Tick(new Vec2(1,0));
+        Check(Math.Abs(straight.Players[straight.User].Velocity.X-5.6)<.0001,"aligned movement unaffected");
+    }
     public static void Run()
     {
         cases=0;
+        CheckCutAndShot();
         var m=Incoming();
         Check((m.Players[m.User].Position-m.Ball.Position).Length>7.5,"distant incoming pass");
         Check(m.PredictReception(10),"predict imminent reception");
