@@ -113,6 +113,8 @@ namespace Quadra90.Editor
             // Never leave a previous PASS looking like the outcome of a cancelled or blocked run.
             SessionState.EraseString(Proof);
             SessionState.SetBool(AutoExport,false);
+            // On a clean Windows import the evidence directory may not exist yet.
+            Directory.CreateDirectory(Path.GetDirectoryName(SmokeReport));
             File.Delete(SmokeReport);
         }
         private static void StartSmokeCore()
