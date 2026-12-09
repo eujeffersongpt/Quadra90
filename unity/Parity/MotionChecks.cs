@@ -35,6 +35,8 @@ static class MotionChecks
         Check(p.Players[id].Motion.Kind==MotionKind.Shoot&&Math.Abs(p.Players[id].Motion.Point.X-41.5)<1e-9,"penalty cue from spot");
         Check(p.Players[id].Motion.Sequence>p.Players[17].Motion.Sequence,"monotonic sequence");
         Check(Math.Abs(MotionTiming.KickPhase(1,1,.78)-.16)<1e-9,"contact marker");
+        Check(MotionTiming.KickPhase(.924,1,.78,windup:.075)==0,"quick shot begins at the start of the clip");
+        Check(Math.Abs(MotionTiming.KickPhase(.9625,1,.78,windup:.075)-.08)<1e-9,"quick shot reaches midpoint halfway through windup");
         Check(MotionTiming.KickPhase(.8,1,.78)==0&&MotionTiming.KickPhase(2,1,.78)==.78,"phase bounds");
         for(int j=0;j<22;j++)for(int k=0;k<4;k++)Check(MotionTiming.ShotClip(j,k)>=5&&MotionTiming.ShotClip(j,k)<=8,"variant bounds");
         m.Reset();Check(m.Players[10].Motion.Kind==MotionKind.None,"reset clears cues");

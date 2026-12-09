@@ -233,7 +233,7 @@ namespace Quadra90.Core
             var action=Buffer.Advance(Time,User,Owner,true,false);
             if(action==KickPhase.Release && Owner==User)
             {
-                Strike(User,Buffer.Action,Buffer.Aim,Buffer.Power,Buffer.FirstTouch?.06:Buffer.Action=="shoot"?.12:.075,assist:true);
+                Strike(User,Buffer.Action,Buffer.Aim,Buffer.Power,Time-Buffer.WindupStartedAt,assist:true);
                 Buffer.Acknowledge(true);
             }
             // This runs every simulation step. Keep the two pressers in locals

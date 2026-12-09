@@ -41,6 +41,7 @@ namespace Quadra90.Core
         public string Action{get;private set;}="";
         public double Deadline{get;private set;}=-1;
         public double ContactAt{get;private set;}=-1;
+        public double WindupStartedAt{get;private set;}=-1;
         public bool FirstTouch{get;private set;}
         public Vec2 Aim{get;private set;}
         public double Power{get;private set;}
@@ -50,7 +51,7 @@ namespace Quadra90.Core
             if(Pending||!playing||user<0||(action!="pass"&&action!="through"&&action!="loft"&&action!="shoot"))return false;
             if(owner>=0&&owner!=user)return false;
             if(owner<0&&distance>7.5&&!expectedReceiver)return false;
-            Athlete=user;Action=action;FirstTouch=owner<0;Deadline=now+(FirstTouch?.65:.35);ContactAt=-1;Aim=aim;Power=power;
+            Athlete=user;Action=action;FirstTouch=owner<0;Deadline=now+(FirstTouch?.65:.35);ContactAt=WindupStartedAt=-1;Aim=aim;Power=power;
             return true;
         }
         public KickPhase Advance(double now,int user,int owner,bool playing,bool aerial)
@@ -64,10 +65,18 @@ namespace Quadra90.Core
                 if(!FirstTouch||ContactAt>=0){Clear();return KickPhase.Cancelled;}
                 return KickPhase.Waiting;
             }
-            if(ContactAt<0){ContactAt=now+(FirstTouch?.06:Action=="shoot"?.12:.075);return KickPhase.Windup;}
+            if(ContactAt<0)
+            {
+                // A tap uses a compact swing; a charged shot still plants before
+                // contact. First-time finishes and non-shot actions are unchanged.
+                double duration=FirstTouch?.06:Action=="shoot"?(.075+.045*PlayMath.Smooth(.36,.60,Power)):.075;
+                WindupStartedAt=now;
+                ContactAt=now+duration;
+                return KickPhase.Windup;
+            }
             return now+.00001<ContactAt?KickPhase.Windup:KickPhase.Release;
         }
         public void Acknowledge(bool accepted){if(accepted)Clear();}
-        public void Clear(){Athlete=-1;Action="";ContactAt=-1;Deadline=-1;FirstTouch=false;Aim=new Vec2();Power=0;}
+        public void Clear(){Athlete=-1;Action="";ContactAt=WindupStartedAt=-1;Deadline=-1;FirstTouch=false;Aim=new Vec2();Power=0;}
     }
 }

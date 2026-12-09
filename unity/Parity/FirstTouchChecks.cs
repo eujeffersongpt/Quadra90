@@ -54,10 +54,42 @@ static class FirstTouchChecks
         straight.Tick(new Vec2(1,0));
         Check(Math.Abs(straight.Players[straight.User].Velocity.X-5.6)<.0001,"aligned movement unaffected");
     }
+    static int ShootFromTouch(double hold,double initialTime)
+    {
+        var m=IsolatedCarrier();
+        var p=m.Players[m.User];
+        var controls=new TouchControls();
+        controls.SetContext(TouchControls.ForMatch(m));
+        controls.Down(1,controls.Center(1),initialTime);
+        var command=controls.Up(1,controls.Center(1),initialTime+hold,false);
+        Check(command.Action==MobileAction.Shoot,"touch released on the shot button");
+        Check(m.Stage("shoot",command.Aim,command.Power),"touch shot accepted");
+        int ticks=0;
+        double started=-1;
+        while(p.Motion.Kind!=MotionKind.Shoot&&ticks<15)
+        {
+            m.Tick(new Vec2(1,0));
+            ticks++;
+            if(ticks==1)started=m.Buffer.WindupStartedAt;
+        }
+        Check(p.Motion.Kind==MotionKind.Shoot&&m.Owner!=m.User&&!m.Buffer.Pending,"touch shot releases once");
+        Check(Math.Abs(p.Motion.Started-started)<1e-9&&Math.Abs(p.Motion.Contact-m.Time)<1e-9,"animation cue records actual windup and contact");
+        long sequence=p.Motion.Sequence;
+        for(int i=0;i<15;i++)m.Tick(new Vec2());
+        Check(p.Motion.Sequence==sequence,"no duplicate shot after release");
+        return ticks;
+    }
+    static void CheckTapLatency()
+    {
+        int tap=ShootFromTouch(.04,0), charged=ShootFromTouch(.50,0);
+        Check(tap==6&&charged==9,"tap reaches contact three simulation ticks earlier");
+        Console.WriteLine($"TOUCH_SHOT_CONTACT tap_ticks={tap} charged_ticks={charged} tick_hz=60");
+    }
     public static void Run()
     {
         cases=0;
         CheckCutAndShot();
+        CheckTapLatency();
         var m=Incoming();
         Check((m.Players[m.User].Position-m.Ball.Position).Length>7.5,"distant incoming pass");
         Check(m.PredictReception(10),"predict imminent reception");

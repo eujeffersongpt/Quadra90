@@ -16,10 +16,10 @@ namespace Quadra90.Core
     // Only a confirmed simulation event may trigger a follow-through.
     public static class MotionTiming
     {
-        public static double KickPhase(double now,double contact,double length,double marker=.16)
+        public static double KickPhase(double now,double contact,double length,double marker=.16,double windup=.12)
         {
             marker=PlayMath.Clamp(marker,0,length);
-            return now<contact?marker*PlayMath.Clamp(1-(contact-now)/.12,0,1):PlayMath.Clamp(marker+now-contact,0,length);
+            return now<contact?marker*PlayMath.Clamp(1-(contact-now)/Math.Max(.001,windup),0,1):PlayMath.Clamp(marker+now-contact,0,length);
         }
         // Separate entry/exit thresholds so tiny speed jitter cannot restart a gait every frame.
         public static int LocomotionClip(double speed,int current)

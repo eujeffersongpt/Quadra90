@@ -119,7 +119,8 @@ namespace Quadra90.Presentation
             if(active>=5)
             {
                 // Candidate phase from Godot research; not a measured Unity contact.
-                double t=MotionTiming.KickPhase(time,kickAt,clips[active].length);
+                double windup=confirmed?cue.Contact-cue.Started:shooting?model.Buffer.ContactAt-model.Buffer.WindupStartedAt:.12;
+                double t=MotionTiming.KickPhase(time,kickAt,clips[active].length,windup:windup);
                 playables[active].SetTime(PlayMath.Clamp(t,0,clips[active].length));
             }
             else AdvanceGait(active,dt);
