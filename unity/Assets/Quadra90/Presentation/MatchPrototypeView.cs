@@ -104,7 +104,14 @@ namespace Quadra90.Presentation
         {
             GameObject go=GameObject.CreatePrimitive(kind);
             go.name=label;go.transform.SetParent(parent,false);go.transform.localPosition=at;go.transform.localScale=scale;
-            if(go.TryGetComponent<Collider>(out var collider)){collider.enabled=false;Destroy(collider);}
+            // CreatePrimitive uses native collider types that IL2CPP can strip without concrete references.
+            Collider collider=kind switch {
+                PrimitiveType.Cube=>go.GetComponent<BoxCollider>(),
+                PrimitiveType.Sphere=>go.GetComponent<SphereCollider>(),
+                PrimitiveType.Capsule or PrimitiveType.Cylinder=>go.GetComponent<CapsuleCollider>(),
+                _=>go.GetComponent<Collider>()
+            };
+            if(collider!=null){collider.enabled=false;Destroy(collider);}
             go.GetComponent<Renderer>().sharedMaterial=material;
             return go.transform;
         }
