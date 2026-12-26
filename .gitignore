@@ -1,0 +1,20 @@
+# Generated Godot workspace and build outputs (reproduced from ZIP + visual_*.py)
+godot/
+build/
+__pycache__/
+*.pyc
+*.apk
+
+# Extracted checkpoint files from Quadra_90_0.1.5_Preparacao_Android.zip
+Exportar_APK_Windows.cmd
+Validar_Windows.cmd
+Validar_e_Exportar.py
+LEIA-ME.md
+LEIA-ME-origem.md
+Laboratorio_*.html
+Replay_Saida.html
+materiais_enviados/
+pesquisa/
+referencias/
+replay_*.png
+visual_015_*.png

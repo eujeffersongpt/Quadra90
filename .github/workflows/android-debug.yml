@@ -6,6 +6,8 @@ on:
       - '.github/workflows/android-debug.yml'
       - 'visual_016.py'
       - 'visual_017.py'
+      - 'visual_018.py'
+      - 'audio_018.py'
       - 'godot/**'
       - 'Validar_e_Exportar.py'
       - 'Quadra_90_0.1.5_Preparacao_Android.zip'
@@ -32,6 +34,8 @@ jobs:
         run: python3 visual_016.py
       - name: Materializar transmissao 0.1.7
         run: python3 visual_017.py
+      - name: Materializar Quadra 90 0.1.8 (Vida em Campo)
+        run: python3 visual_018.py
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -78,7 +82,7 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
       - name: Validar e exportar APK
         run: python3 Validar_e_Exportar.py --godot "$GODOT_BIN" --export-android
-      - name: Renderizar capturas reais do gameplay
+      - name: Renderizar capturas reais do gameplay 0.1.8
         run: |
           set -euo pipefail
           if ! command -v xvfb-run >/dev/null; then
@@ -86,39 +90,39 @@ jobs:
             sudo apt-get install -y xvfb xauth libgl1-mesa-dri
           fi
           mkdir -p build/visual build/logs
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/visual_native_017.gd 2>&1 | tee build/logs/visual_render.log
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tests/visual_native_018.gd 2>&1 | tee build/logs/visual_render.log
           if grep -E '^ *(SCRIPT ERROR:|ERROR:|SHADER ERROR:|FAIL )' build/logs/visual_render.log; then exit 1; fi
-          grep -q 'TOTAL 18/18' build/logs/visual_render.log
-          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/visual_017/"*.png build/visual/
-          test "$(find build/visual -name '*.png' | wc -l)" -eq 9
+          grep -q 'TOTAL 23/23' build/logs/visual_render.log
+          cp "$HOME/.local/share/godot/app_userdata/Quadra 90/visual_018/"*.png build/visual/
+          test "$(find build/visual -name '*.png' | wc -l)" -eq 7
       - name: Preservar capturas reais
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: Quadra90-0.1.7-capturas-Godot
+          name: Quadra90-0.1.8-capturas-Godot
           path: build/visual/
           if-no-files-found: warn
           retention-days: 14
       - name: Conferir assinatura e integridade
         run: |
           set -euo pipefail
-          APK=build/Quadra90_0.1.7_debug.apk
+          APK=build/Quadra90_0.1.8_debug.apk
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$APK"
-          sha256sum "$APK" > build/Quadra90_0.1.7_debug.apk.sha256
+          sha256sum "$APK" > build/Quadra90_0.1.8_debug.apk.sha256
       - name: Disponibilizar APK de teste
         uses: actions/upload-artifact@v5
         with:
-          name: Quadra90-0.1.7-Android-debug
+          name: Quadra90-0.1.8-Android-debug
           path: |
-            build/Quadra90_0.1.7_debug.apk
-            build/Quadra90_0.1.7_debug.apk.sha256
+            build/Quadra90_0.1.8_debug.apk
+            build/Quadra90_0.1.8_debug.apk.sha256
           if-no-files-found: error
           retention-days: 14
       - name: Logs de validacao
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: Quadra90-0.1.7-Android-logs
+          name: Quadra90-0.1.8-Android-logs
           path: |
             build/logs/
             build/validacao.json
